@@ -56,9 +56,9 @@ pub struct FetchOptions {
     pub interval: Duration,
     /// Whether the requested ref can move upstream — governs whether the hash gate probes at all.
     pub pin: RefPin,
-    /// An embedder's non-network source for pinned commits, asked BEFORE any clone or fetch when
-    /// the requested ref is a bare commit id the mirror doesn't hold. `None` is today's behaviour.
-    /// See [`MirrorSource`].
+    /// An embedder's non-network source of commits, asked BEFORE any clone or fetch for a commit
+    /// the mirror doesn't hold: a bare commit id, or the commit `ls-remote` names for a branch or
+    /// tag. `None` is today's behaviour. See [`MirrorSource`].
     pub source: Option<Arc<dyn MirrorSource>>,
 }
 
@@ -66,10 +66,18 @@ pub struct FetchOptions {
 /// example by fetching a git bundle into it. Open: the embedding program decides where the bytes
 /// come from; git is the trust anchor.
 ///
-/// [`resolve`] asks it ONLY when the requested ref is a full commit id ([`RefPin::Immutable`], or
-/// [`RefPin::Infer`] with a 40-hex ref that isn't a local branch or tag) that the mirror does not
-/// already hold, and before any network clone or fetch. The call is made under the per-repo write
-/// lock.
+/// [`resolve`] asks it, before any network clone or fetch and under the per-repo write lock, for a
+/// commit the mirror does not already hold, in two cases:
+///
+/// - the requested ref is a full commit id ([`RefPin::Immutable`], or [`RefPin::Infer`] with a
+///   40-hex ref that isn't a local branch or tag);
+/// - the requested ref is a named branch or tag the resolve would fetch for (absent mirror, ref not
+///   held, or the hash gate saw it move), not offline and not [`PullPolicy::Always`]. `ls-remote`
+///   names the commit — for an annotated tag, the peeled `^{}` commit the tree is checked out from,
+///   never the tag object — and the source is asked for exactly that oid. The remote stays the only
+///   authority for what a branch or tag names: the crate records the name's oid from `ls-remote`
+///   (in its own freshness metadata), never from anything the source supplied, and the default
+///   branch (no ref) is never asked.
 ///
 /// The source never touches the mirror. It is handed a fresh, EMPTY bare repository the crate made
 /// for this one call (beside the mirror, removed afterwards) and may put anything there — any
@@ -79,6 +87,8 @@ pub struct FetchOptions {
 /// needed. Only then does the crate copy exactly that commit into the mirror, under its own
 /// reserved ref `refs/archetect/pinned/<oid>`, so no branch or tag in the mirror can move. If
 /// `fill` errs, or the commit isn't there, the resolve takes today's network path unchanged.
+/// A branch or tag served this way has no ref of its own in the mirror until a later git fetch
+/// brings the remote's; until then the crate answers it from the oid `ls-remote` gave.
 pub trait MirrorSource: Send + Sync + std::fmt::Debug {
     /// Make the empty bare repo at `scratch_dir` hold commit `oid` of `url`, with everything its
     /// tree reaches. Refs are the source's choice; the crate reads only the commit, by oid.
@@ -255,12 +265,18 @@ fn resolve_stale(
     gitref: Option<&str>,
 ) -> Option<ResolvedSource> {
     let repo = Repository::open_bare(sources_dir.as_std_path()).ok()?;
-    if let Some(g) = gitref {
-        if !ref_exists_local(&repo, g) {
-            return None;
+    let tracked = gitref.and_then(|g| Some((tracked_oid(&repo, sources_dir, &slug_for(gitref))?, g.to_string())));
+    let (oid, resolved_ref) = match tracked {
+        Some(known) => known,
+        None => {
+            if let Some(g) = gitref {
+                if !ref_exists_local(&repo, g) {
+                    return None;
+                }
+            }
+            resolve_oid(&repo, gitref).ok()?
         }
-    }
-    let (oid, resolved_ref) = resolve_oid(&repo, gitref).ok()?;
+    };
     let tree_dir = trees_root.join(&oid);
     if !tree_dir.exists() {
         return None;
@@ -303,6 +319,24 @@ fn resolve_locked(
         _ => false,
     };
 
+    // ── A branch or tag: ls-remote names its commit, which the source may serve ────────────────
+    // `symbolic` is the named ref the source may be asked about; `tracked` is the oid a previous
+    // resolve recorded for it from ls-remote, when the source served it and the mirror holds it
+    // under the reserved ref (the mirror has no branch or tag of its own for it yet).
+    let symbolic = match opts.source.as_deref() {
+        Some(source) if !filled && !opts.offline && opts.pull != PullPolicy::Always => gitref
+            .filter(|g| !is_reserved_ref(g) && pinned_commit(opts.pin, sources_dir, Some(g)).is_none())
+            .map(|g| (source, g)),
+        _ => None,
+    };
+    let tracked = match (gitref, Repository::open_bare(sources_dir.as_std_path())) {
+        (Some(_), Ok(repo)) => tracked_oid(&repo, sources_dir, &slug),
+        _ => None,
+    };
+    // The oid ls-remote named, when the source served it on this resolve.
+    let mut served: Option<String> = None;
+    let mut git_fetched = false;
+
     let freshness;
     let mut did_fetch = false;
     if filled {
@@ -315,17 +349,27 @@ fn resolve_locked(
         if opts.offline {
             return Err(GitCacheError::OfflineAndNotCached(url.to_string()));
         }
-        git::clone_mirror(url, sources_dir)?;
+        if let Some((source, g)) = symbolic {
+            served = fill_symbolic(source, url, g, git::ls_remote(url, g), sources_dir)?;
+        }
         did_fetch = true;
-        freshness = Freshness::Cloned;
+        if served.is_some() {
+            freshness = Freshness::Updated;
+        } else {
+            git::clone_mirror(url, sources_dir)?;
+            git_fetched = true;
+            freshness = Freshness::Cloned;
+        }
     } else {
         let repo = Repository::open_bare(sources_dir.as_std_path())?;
         let mut probed_match = false;
+        // The hash gate's ls-remote answer, when it ran, so the source path doesn't ask twice.
+        let mut probed: Option<Result<Option<String>, GitCacheError>> = None;
         let do_fetch = if opts.pull == PullPolicy::Always {
             true
         } else if opts.offline {
             false
-        } else if !repo_has_any_ref(&repo) || gitref.is_some_and(|g| !ref_exists_local(&repo, g)) {
+        } else if !repo_has_any_ref(&repo) || gitref.is_some_and(|g| tracked.is_none() && !ref_exists_local(&repo, g)) {
             // The mirror was cloned empty (the remote likely has content now), or the requested
             // ref isn't in it: fetch to obtain it.
             true
@@ -346,14 +390,17 @@ fn resolve_locked(
                     } else {
                         // Hash gate: the one place we probe the remote.
                         let remote_oid = git::ls_remote(url, gitref.unwrap_or("HEAD"))?;
-                        match (remote_oid, meta.oid.as_deref()) {
+                        match (remote_oid.as_deref(), meta.oid.as_deref()) {
                             (Some(remote), Some(stored)) if remote == stored => {
                                 let mut cfg = meta_config(sources_dir)?;
                                 refresh_checked_at(&mut cfg, &slug, now)?;
                                 probed_match = true;
                                 false
                             }
-                            _ => true, // differ / no baseline / dropped ref → fetch
+                            _ => {
+                                probed = Some(Ok(remote_oid));
+                                true // differ / no baseline / dropped ref → fetch
+                            }
                         }
                     }
                 }
@@ -361,7 +408,14 @@ fn resolve_locked(
         };
 
         if do_fetch {
-            git::fetch_repo(sources_dir)?;
+            if let Some((source, g)) = symbolic {
+                let remote = probed.unwrap_or_else(|| git::ls_remote(url, g));
+                served = fill_symbolic(source, url, g, remote, sources_dir)?;
+            }
+            if served.is_none() {
+                git::fetch_repo(sources_dir)?;
+                git_fetched = true;
+            }
             did_fetch = true;
         }
         freshness = if do_fetch {
@@ -372,17 +426,27 @@ fn resolve_locked(
     }
 
     // ── Resolve the target commit from the (possibly freshly fetched) mirror ─────────────────
-    let repo = Repository::open_bare(sources_dir.as_std_path())?;
-    if let Some(g) = gitref {
-        if !ref_exists_local(&repo, g) {
-            return Err(if opts.offline {
-                GitCacheError::RefNotCachedOffline(g.to_string())
-            } else {
-                GitCacheError::Remote(format!("ref `{g}` not found on remote {url}"))
-            });
+    // A branch or tag the source served answers with the oid ls-remote named — now, or recorded
+    // by an earlier resolve while no git fetch has brought the remote's refs since. Never from a
+    // ref in the mirror the source could have written.
+    let from_ls_remote = served.or(if git_fetched { None } else { tracked });
+    let via_ls_remote = gitref.is_some() && from_ls_remote.is_some();
+    let (oid, resolved_ref) = match (from_ls_remote, gitref) {
+        (Some(oid), Some(g)) => (oid, g.to_string()),
+        _ => {
+            let repo = Repository::open_bare(sources_dir.as_std_path())?;
+            if let Some(g) = gitref {
+                if !ref_exists_local(&repo, g) {
+                    return Err(if opts.offline {
+                        GitCacheError::RefNotCachedOffline(g.to_string())
+                    } else {
+                        GitCacheError::Remote(format!("ref `{g}` not found on remote {url}"))
+                    });
+                }
+            }
+            resolve_oid(&repo, gitref)?
         }
-    }
-    let (oid, resolved_ref) = resolve_oid(&repo, gitref)?;
+    };
 
     // ── Record freshness metadata ───────────────────────────────────────────────────────────
     {
@@ -392,6 +456,7 @@ fn resolve_locked(
         } else {
             ensure_baseline(&mut cfg, &slug, &resolved_ref, &oid)?;
         }
+        set_tracked(&mut cfg, &slug, via_ls_remote)?;
     }
 
     // ── Materialize the immutable tree (once) + lease it for the session ─────────────────────
@@ -658,7 +723,7 @@ fn ensure_baseline(cfg: &mut git2::Config, slug: &str, resolved_ref: &str, oid: 
 }
 
 fn remove_slug(cfg: &mut git2::Config, slug: &str) {
-    for name in ["ref", "oid", "checkedatms"] {
+    for name in ["ref", "oid", "checkedatms", "tracked"] {
         let _ = cfg.remove(&key(slug, name));
     }
 }
@@ -746,6 +811,56 @@ fn fill_from_source(
             Ok(false)
         }
     }
+}
+
+/// For a named branch or tag the resolve is about to fetch: when `ls-remote` (`remote`) names a
+/// commit the mirror lacks, ask `source` for exactly that oid via [`fill_from_source`]. `Some(oid)`
+/// when the mirror then holds it; `None` — a probe error, a ref the remote doesn't have, a commit
+/// already held, or a source miss — leaves the caller's git clone or fetch to run unchanged.
+fn fill_symbolic(
+    source: &dyn MirrorSource,
+    url: &str,
+    gitref: &str,
+    remote: Result<Option<String>, GitCacheError>,
+    sources_dir: &Utf8Path,
+) -> Result<Option<String>, GitCacheError> {
+    let oid = match remote {
+        Ok(Some(oid)) => oid,
+        Ok(None) => return Ok(None),
+        Err(e) => {
+            debug!("git-cache {url} {gitref}: ls-remote failed ({e}); not asking the source");
+            return Ok(None);
+        }
+    };
+    if mirror_holds_commit(sources_dir, &oid) {
+        return Ok(None);
+    }
+    debug!("git-cache {url} {gitref}: ls-remote names {oid}; asking the mirror source");
+    Ok(fill_from_source(source, url, &oid, sources_dir)?.then_some(oid))
+}
+
+/// The oid recorded for `slug` when a previous resolve answered that branch or tag from `ls-remote`
+/// with a commit the source served (`gitcache.<slug>.tracked`), while the mirror still holds that
+/// commit under the reserved ref. `None` otherwise: the mirror's own refs answer.
+fn tracked_oid(repo: &Repository, sources_dir: &Utf8Path, slug: &str) -> Option<String> {
+    let cfg = meta_config(sources_dir).ok()?;
+    if !cfg.get_bool(&key(slug, "tracked")).unwrap_or(false) {
+        return None;
+    }
+    let oid = cfg.get_string(&key(slug, "oid")).ok()?;
+    let pinned = repo.find_reference(&format!("{PINNED_REF_PREFIX}{oid}")).ok()?;
+    let commit = pinned.peel_to_commit().ok()?;
+    (commit.id().to_string() == oid).then_some(oid)
+}
+
+/// Mark (or clear) `slug` as answered from `ls-remote` rather than from a ref in the mirror.
+fn set_tracked(cfg: &mut git2::Config, slug: &str, tracked: bool) -> Result<(), GitCacheError> {
+    if tracked {
+        cfg.set_bool(&key(slug, "tracked"), true)?;
+    } else {
+        let _ = cfg.remove(&key(slug, "tracked"));
+    }
+    Ok(())
 }
 
 /// The steps of [`fill_from_source`]; `Err` carries the reason the fill was not taken.

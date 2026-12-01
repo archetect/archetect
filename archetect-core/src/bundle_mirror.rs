@@ -1,6 +1,7 @@
 //! An open [`MirrorSource`]: a **bundle mirror** read over HTTP(S), configured by a base URL.
 //!
-//! For a pinned commit the git cache doesn't hold, the mirror is asked for
+//! For a commit the git cache doesn't hold — a pinned commit, or the commit `ls-remote` names for
+//! a branch or tag (the peeled commit of an annotated tag) — the mirror is asked for
 //! `<base>/<repo_hash(url)>/<oid>.bundle` — keyed by the same hash that names the cache's
 //! `sources/<hash>/`, so two repos never share a path. A 200 is saved inside the scratch repo the
 //! cache hands over and `git fetch <bundle> <oid>` pulls the commit in. Anything else is a miss

@@ -234,23 +234,14 @@ fn offline_with_a_failing_source_is_still_not_cached() {
     std::fs::remove_dir_all(&root).ok();
 }
 
-/// A symbolic ref (a branch, or the default branch) never asks the source, whatever the pin.
+/// The default branch never asks the source, and neither does a branch whose commit (as ls-remote
+/// names it) the mirror already holds, whatever the pin: git fetches as before.
 #[test]
-fn a_source_is_never_asked_for_a_symbolic_ref() {
+fn a_source_is_never_asked_for_the_default_branch_or_a_held_commit() {
     let root = scratch("symbolic");
     let (remote, _bundle, oid) = repo_with_bundle(&root, "remote", "via the network");
     let cache = root.join("cache");
 
-    for pin in [RefPin::Infer, RefPin::Mutable, RefPin::Immutable] {
-        let by_branch = resolve(
-            remote.as_str(),
-            Some("main"),
-            &cache,
-            &opts(pin, false, Arc::new(NeverAsked)),
-        )
-        .expect("a branch resolves over the network, never via the source");
-        assert_eq!(by_branch.oid, oid);
-    }
     let by_default = resolve(
         remote.as_str(),
         None,
@@ -259,6 +250,17 @@ fn a_source_is_never_asked_for_a_symbolic_ref() {
     )
     .expect("the default branch resolves over the network, never via the source");
     assert_eq!(by_default.oid, oid);
+    assert_eq!(by_default.freshness, Freshness::Cloned);
+    for pin in [RefPin::Infer, RefPin::Mutable, RefPin::Immutable] {
+        let by_branch = resolve(
+            remote.as_str(),
+            Some("main"),
+            &cache,
+            &opts(pin, false, Arc::new(NeverAsked)),
+        )
+        .expect("a branch whose commit is held resolves without the source");
+        assert_eq!(by_branch.oid, oid);
+    }
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -422,4 +424,264 @@ fn walk_names(dir: &Utf8Path) -> Vec<String> {
         }
     }
     names
+}
+
+// ── symbolic refs: ls-remote names the commit, the source may serve it ───────────────────────────
+
+/// Wraps a source and records every oid it was asked for.
+#[derive(Debug)]
+struct Recording<S> {
+    inner: S,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl<S: MirrorSource> Recording<S> {
+    fn new(inner: S) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            asked: std::sync::Mutex::new(Vec::new()),
+        })
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl<S: MirrorSource> MirrorSource for Recording<S> {
+    fn fill(&self, url: &str, oid: &str, scratch_dir: &Utf8Path) -> Result<(), String> {
+        self.asked.lock().unwrap().push(oid.to_string());
+        self.inner.fill(url, oid, scratch_dir)
+    }
+}
+
+fn opts_ttl(interval: Duration, source: Arc<dyn MirrorSource>) -> FetchOptions {
+    FetchOptions {
+        pull: PullPolicy::Gated,
+        offline: false,
+        interval,
+        pin: RefPin::Infer,
+        source: Some(source),
+    }
+}
+
+/// The mirror's branches and tags, as `for-each-ref` prints them (empty when it has none).
+fn branches_and_tags(mirror: &Utf8Path) -> String {
+    git(
+        &["--git-dir", mirror.as_str(), "for-each-ref", "refs/heads", "refs/tags"],
+        mirror.as_std_path(),
+    )
+}
+
+/// Commit `content` as a new commit on the current branch of `repo`; returns its oid.
+fn commit(repo: &Utf8Path, content: &str) -> String {
+    std::fs::write(repo.join("file.txt"), content).unwrap();
+    git(&["add", "."], repo.as_std_path());
+    git(&["commit", "-q", "-m", content], repo.as_std_path());
+    git(&["rev-parse", "HEAD"], repo.as_std_path())
+}
+
+/// Row 1: a tag whose commit the source serves fetches nothing from git. ls-remote names the
+/// commit, the source fills it, and the mirror ends with no branch and no tag at all — a clone or
+/// a fetch (`+refs/*:refs/*`) would have brought `main`, `other` and `v1`. Later resolves of the
+/// tag answer from what ls-remote said (TTL fresh, and offline), still without a fetch; once the
+/// tag moves and the source misses, git's fetch takes over.
+#[test]
+fn a_tag_the_source_serves_fetches_nothing_from_git() {
+    let root = scratch("tag-served");
+    let (remote, bundle, tagged) = repo_with_bundle(&root, "remote", "the tagged content");
+    git(&["tag", "v1"], remote.as_std_path());
+    git(&["checkout", "-q", "-b", "other"], remote.as_std_path());
+    commit(&remote, "another branch");
+    git(&["checkout", "-q", "main"], remote.as_std_path());
+    let source = Recording::new(BundleSource {
+        bundle,
+        calls: AtomicUsize::new(0),
+    });
+    let cache = root.join("cache");
+
+    let resolved = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts_ttl(Duration::from_secs(3600), source.clone()),
+    )
+    .expect("the tag resolves from the source");
+    assert_eq!(
+        source.asked(),
+        vec![tagged.clone()],
+        "the source was asked for ls-remote's commit"
+    );
+    assert_eq!(resolved.oid, tagged);
+    assert_eq!(resolved.resolved_ref, "v1");
+    assert_eq!(resolved.freshness, Freshness::Updated, "filled, not cloned");
+    assert_eq!(
+        std::fs::read_to_string(resolved.tree_dir.join("file.txt")).unwrap(),
+        "the tagged content"
+    );
+    let mirror = the_mirror(&cache);
+    assert_eq!(branches_and_tags(&mirror), "", "git fetched into the mirror");
+    drop(resolved);
+
+    // Within the TTL: the recorded answer, no source, no network.
+    let again = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts_ttl(Duration::from_secs(3600), Arc::new(NeverAsked)),
+    )
+    .unwrap();
+    assert_eq!(again.oid, tagged);
+    assert_eq!(again.freshness, Freshness::UpToDate { probed: false });
+    let offline = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts(RefPin::Infer, true, Arc::new(NeverAsked)),
+    )
+    .expect("offline answers the oid already known");
+    assert_eq!(offline.oid, tagged);
+    assert_eq!(branches_and_tags(&mirror), "", "a later resolve fetched");
+
+    // The tag moves upstream and the source misses: git's fetch, exactly as before.
+    let moved = commit(&remote, "the moved tag");
+    git(&["tag", "-f", "v1"], remote.as_std_path());
+    let failing = Recording::new(Failing);
+    let after = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts_ttl(Duration::ZERO, failing.clone()),
+    )
+    .unwrap();
+    assert_eq!(failing.asked(), vec![moved.clone()]);
+    assert_eq!(after.oid, moved);
+    assert_eq!(after.freshness, Freshness::Updated);
+    let v1 = git(
+        &["--git-dir", mirror.as_str(), "rev-parse", "refs/tags/v1"],
+        root.as_std_path(),
+    );
+    assert_eq!(v1, moved, "the fetch brought the remote's tag");
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// Row 2: the source is asked for the tag's commit, misses, and git clones as before.
+#[test]
+fn a_tag_the_source_misses_falls_back_to_git() {
+    let root = scratch("tag-miss");
+    let (remote, _bundle, tagged) = repo_with_bundle(&root, "remote", "from git");
+    git(&["tag", "v1"], remote.as_std_path());
+    let source = Recording::new(Failing);
+    let cache = root.join("cache");
+
+    let resolved = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts_ttl(Duration::from_secs(3600), source.clone()),
+    )
+    .expect("git resolves the tag after the miss");
+    assert_eq!(source.asked(), vec![tagged.clone()], "the source was asked first");
+    assert_eq!(resolved.oid, tagged);
+    assert_eq!(resolved.freshness, Freshness::Cloned);
+    assert_eq!(
+        std::fs::read_to_string(resolved.tree_dir.join("file.txt")).unwrap(),
+        "from git"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// Row 3: a source that serves another commit than ls-remote named (and tries to move `main` and
+/// `v1` to it) is refused by oid, git takes over, and the mirror's branches and tags are the
+/// remote's — cold, and warm after the tag moves upstream.
+#[test]
+fn a_source_serving_another_commit_for_a_tag_is_refused() {
+    let root = scratch("tag-wrong");
+    let (remote, _bundle, tagged) = repo_with_bundle(&root, "remote", "the real tag");
+    git(&["tag", "v1"], remote.as_std_path());
+    let (hostile, _b, impostor) = repo_with_bundle(&root, "hostile", "an impostor");
+    git(&["tag", "v1"], hostile.as_std_path());
+    let bundle = root.join("hostile-refs.bundle");
+    git(
+        &["bundle", "create", "-q", bundle.as_str(), "main", "v1"],
+        hostile.as_std_path(),
+    );
+    let source = Recording::new(RefMovingSource { bundle });
+    let cache = root.join("cache");
+
+    let cold = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts_ttl(Duration::ZERO, source.clone()),
+    )
+    .unwrap();
+    assert_eq!(source.asked(), vec![tagged.clone()], "the source was asked");
+    assert_eq!(cold.oid, tagged);
+    assert_eq!(cold.freshness, Freshness::Cloned);
+    let mirror = the_mirror(&cache);
+    let refs = branches_and_tags(&mirror);
+    assert!(
+        refs.contains(&format!("{tagged} commit\trefs/tags/v1")) && !refs.contains(&impostor),
+        "the mirror's refs are not the remote's: {refs}"
+    );
+    drop(cold);
+
+    // Warm: the tag moves; the source is asked for the new commit, serves the impostor again.
+    let moved = commit(&remote, "the moved tag");
+    git(&["tag", "-f", "v1"], remote.as_std_path());
+    let warm = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &cache,
+        &opts_ttl(Duration::ZERO, source.clone()),
+    )
+    .unwrap();
+    assert_eq!(source.asked(), vec![tagged, moved.clone()]);
+    assert_eq!(warm.oid, moved);
+    assert_eq!(warm.freshness, Freshness::Updated);
+    let refs = branches_and_tags(&mirror);
+    assert!(
+        refs.contains(&format!("{moved} commit\trefs/tags/v1")) && !refs.contains(&impostor),
+        "the mirror's refs are not the remote's: {refs}"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// Row 4: an annotated tag. ls-remote advertises the tag object and its peeled `^{}` commit; the
+/// source is asked for the COMMIT (what the tree is materialized from), the fill is verified
+/// against that commit, and nothing is fetched from git.
+#[test]
+fn an_annotated_tag_asks_the_source_for_its_commit() {
+    let root = scratch("tag-annotated");
+    let (remote, bundle, tagged) = repo_with_bundle(&root, "remote", "under an annotated tag");
+    git(&["tag", "-a", "v2", "-m", "release v2"], remote.as_std_path());
+    let tag_object = git(&["rev-parse", "refs/tags/v2"], remote.as_std_path());
+    assert_ne!(tag_object, tagged, "an annotated tag is its own object");
+    let source = Recording::new(BundleSource {
+        bundle,
+        calls: AtomicUsize::new(0),
+    });
+    let cache = root.join("cache");
+
+    let resolved = resolve(
+        remote.as_str(),
+        Some("v2"),
+        &cache,
+        &opts_ttl(Duration::from_secs(3600), source.clone()),
+    )
+    .unwrap();
+    assert_eq!(source.asked(), vec![tagged.clone()], "asked for the peeled commit");
+    assert_eq!(resolved.oid, tagged);
+    assert_eq!(resolved.freshness, Freshness::Updated);
+    assert_eq!(
+        std::fs::read_to_string(resolved.tree_dir.join("file.txt")).unwrap(),
+        "under an annotated tag"
+    );
+    assert_eq!(
+        branches_and_tags(&the_mirror(&cache)),
+        "",
+        "git fetched into the mirror"
+    );
+    std::fs::remove_dir_all(&root).ok();
 }

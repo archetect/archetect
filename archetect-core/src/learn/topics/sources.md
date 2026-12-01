@@ -42,7 +42,7 @@ concurrent renders of one source never conflict.
 | `archetect cache prune` | reap unleased trees past retention |
 | `archetect cache clear` | delete the whole cache |
 
-A **bundle mirror** can serve pinned commits before git does — for air-gapped or rate-limited
+A **bundle mirror** can serve commits before git does — for air-gapped or rate-limited
 hosts:
 
 ```yaml
@@ -50,11 +50,13 @@ cache:
   bundle_mirror: https://mirror.example.com/bundles
 ```
 
-For a bare commit not yet cached, archetect asks for
+For a commit not yet cached — a bare commit, or the commit `git ls-remote` names for a tag or
+branch (an annotated tag's peeled commit) — archetect asks for
 `<bundle_mirror>/<repo-hash>/<commit>.bundle` (the hash that names the cache's `sources/`
 dir). A plain GET: no credentials, no redirects, bounded (5 s connect, 60 s total, 256 MiB).
 Git verifies the bundle by commit id, so the mirror needs no trust of its own; any miss
-(404, timeout, wrong commit) falls back to git. Branches and tags always come from git.
+(404, timeout, wrong commit) falls back to git. What a tag or branch names always comes from
+git's `ls-remote`, never from the mirror; the default branch always comes from git.
 
 ## Locals — dev mode for archetype authors
 
