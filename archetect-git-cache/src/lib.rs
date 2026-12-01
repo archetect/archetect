@@ -56,6 +56,30 @@ pub struct FetchOptions {
     pub interval: Duration,
     /// Whether the requested ref can move upstream — governs whether the hash gate probes at all.
     pub pin: RefPin,
+    /// An embedder's non-network source for pinned commits, asked BEFORE any clone or fetch when
+    /// the requested ref is a bare commit id the mirror doesn't hold. `None` is today's behaviour.
+    /// See [`MirrorSource`].
+    pub source: Option<Arc<dyn MirrorSource>>,
+}
+
+/// A source other than the network that can put a pinned commit into the bare mirror — for
+/// example by fetching a git bundle into it. Open: the embedding program decides where the bytes
+/// come from; git is the trust anchor.
+///
+/// [`resolve`] asks it ONLY when the requested ref is a full commit id ([`RefPin::Immutable`], or
+/// [`RefPin::Infer`] with a 40-hex ref that isn't a local branch or tag) that the mirror does not
+/// already hold, and before any network clone or fetch. When the mirror doesn't exist yet, the
+/// crate first creates an empty bare repository there (with the `origin` remote a mirror clone
+/// would have) so the source can fetch into it. The call is made under the per-repo write lock.
+///
+/// The crate never trusts the source's word: after `fill` returns it looks the commit up BY ITS
+/// OID in the mirror (and walks its tree, so nothing it needs is missing). Git hashed every object
+/// as it indexed it, so a commit found under that oid IS that content — no digest is needed. If
+/// `fill` errs, or the commit still isn't there, the resolve takes today's network path unchanged.
+pub trait MirrorSource: Send + Sync + std::fmt::Debug {
+    /// Make the bare mirror at `mirror_dir` hold commit `oid` of `url`, with everything its tree
+    /// reaches. Where it puts refs is the source's choice; the crate resolves by oid.
+    fn fill(&self, url: &str, oid: &str, mirror_dir: &Utf8Path) -> Result<(), String>;
 }
 
 /// When a [`resolve`] checks the remote. The two ends exist for the two fundamental consumption
@@ -268,9 +292,23 @@ fn resolve_locked(
         debug!("git-cache {sources_dir} is not a repository; removing it to clone again");
         std::fs::remove_dir_all(sources_dir.as_std_path())?;
     }
+    // ── A pinned commit the mirror lacks: ask the embedder's source before any network ──────────
+    let filled = match (opts.source.as_deref(), pinned_commit(opts.pin, sources_dir, gitref)) {
+        (Some(source), Some(oid)) if !mirror_holds_commit(sources_dir, oid) => {
+            fill_from_source(source, url, oid, sources_dir)?
+        }
+        _ => false,
+    };
+
     let freshness;
     let mut did_fetch = false;
-    if !sources_dir.exists() {
+    if filled {
+        // The source fetched objects into the mirror: an update, not a clone of the remote (the
+        // mirror holds only what the source put there). The ref is a bare commit, so nothing is
+        // left for the network to make fresh.
+        did_fetch = true;
+        freshness = Freshness::Updated;
+    } else if !sources_dir.exists() {
         if opts.offline {
             return Err(GitCacheError::OfflineAndNotCached(url.to_string()));
         }
@@ -284,10 +322,10 @@ fn resolve_locked(
             true
         } else if opts.offline {
             false
-        } else if !repo_has_any_ref(&repo) {
-            true // mirror was cloned empty; the remote likely has content now
-        } else if gitref.is_some_and(|g| !ref_exists_local(&repo, g)) {
-            true // requested ref isn't in the mirror — fetch to obtain it
+        } else if !repo_has_any_ref(&repo) || gitref.is_some_and(|g| !ref_exists_local(&repo, g)) {
+            // The mirror was cloned empty (the remote likely has content now), or the requested
+            // ref isn't in it: fetch to obtain it.
+            true
         } else if opts.pull == PullPolicy::IfMissing {
             false // present is enough: no TTL, no probe — freshness belongs to a refresher
         } else {
@@ -621,6 +659,96 @@ fn remove_slug(cfg: &mut git2::Config, slug: &str) {
     }
 }
 
+// ── the embedder's mirror source ────────────────────────────────────────────────────────────────
+
+/// The commit id to ask a [`MirrorSource`] for, when `gitref` names a bare commit: a full 40-hex
+/// id under [`RefPin::Immutable`] or [`RefPin::Infer`] — never a branch, a tag, or the default
+/// branch. Under `Infer`, a 40-hex name the mirror already holds as a branch or tag is symbolic.
+fn pinned_commit<'a>(pin: RefPin, sources_dir: &Utf8Path, gitref: Option<&'a str>) -> Option<&'a str> {
+    let g = gitref?;
+    if g.len() != 40 || !g.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    match pin {
+        RefPin::Mutable => None,
+        RefPin::Immutable => Some(g),
+        RefPin::Infer => match Repository::open_bare(sources_dir.as_std_path()) {
+            Ok(repo) if is_branch(&repo, g) || is_tag(&repo, g) => None,
+            _ => Some(g),
+        },
+    }
+}
+
+/// Does the mirror hold commit `oid` and every object its tree reaches? Looked up by value: git
+/// verifies an object's hash against its id as it reads it, so a hit IS that content.
+fn mirror_holds_commit(sources_dir: &Utf8Path, oid: &str) -> bool {
+    let Ok(repo) = Repository::open_bare(sources_dir.as_std_path()) else {
+        return false;
+    };
+    let Ok(oid) = git2::Oid::from_str(oid) else {
+        return false;
+    };
+    let Ok(tree) = repo.find_commit(oid).and_then(|c| c.tree()) else {
+        return false;
+    };
+    let Ok(odb) = repo.odb() else {
+        return false;
+    };
+    let mut complete = true;
+    let walked = tree.walk(git2::TreeWalkMode::PreOrder, |_, entry| match entry.kind() {
+        // A submodule's commit lives in another repository; materialize doesn't need it here.
+        Some(git2::ObjectType::Commit) => git2::TreeWalkResult::Ok,
+        _ if odb.exists(entry.id()) => git2::TreeWalkResult::Ok,
+        _ => {
+            complete = false;
+            git2::TreeWalkResult::Abort
+        }
+    });
+    // A missing subtree surfaces as a walk error rather than through the callback.
+    complete && walked.is_ok()
+}
+
+/// Ask `source` to fill the mirror with `oid`; `true` only when the mirror then holds it. Every
+/// failure is logged and answered `false`, so the caller takes today's network path. A mirror dir
+/// this call created is removed again on failure, leaving the cache exactly as it found it.
+fn fill_from_source(
+    source: &dyn MirrorSource,
+    url: &str,
+    oid: &str,
+    sources_dir: &Utf8Path,
+) -> Result<bool, GitCacheError> {
+    let created = !sources_dir.exists();
+    if created {
+        if let Err(e) = init_empty_mirror(url, sources_dir) {
+            debug!("git-cache {sources_dir}: could not create an empty mirror for the source ({e}); using the network");
+            let _ = std::fs::remove_dir_all(sources_dir.as_std_path());
+            return Ok(false);
+        }
+    }
+    let reason = match source.fill(url, oid, sources_dir) {
+        Err(e) => format!("the source failed: {e}"),
+        Ok(()) if mirror_holds_commit(sources_dir, oid) => {
+            debug!("git-cache {url} @ {oid}: filled by the mirror source");
+            return Ok(true);
+        }
+        Ok(()) => "the source returned but the mirror does not hold that commit".to_string(),
+    };
+    debug!("git-cache {url} @ {oid}: {reason}; using the network");
+    if created {
+        std::fs::remove_dir_all(sources_dir.as_std_path())?;
+    }
+    Ok(false)
+}
+
+/// An empty bare repository shaped like [`git::clone_mirror`]'s result before its first fetch: an
+/// `origin` remote at `url` mirroring every ref, so a later network fetch into it works unchanged.
+fn init_empty_mirror(url: &str, sources_dir: &Utf8Path) -> Result<(), git2::Error> {
+    let repo = Repository::init_bare(sources_dir.as_std_path())?;
+    repo.remote_with_fetch("origin", url, "+refs/*:refs/*")?;
+    repo.config()?.set_bool("remote.origin.mirror", true)?;
+    Ok(())
+}
+
 // ── ref resolution (bare-mirror layout: branches at refs/heads, tags at refs/tags) ───────────────
 
 fn is_branch(repo: &Repository, gitref: &str) -> bool {
@@ -777,6 +905,7 @@ fn acquire_exclusive_lock(sources_dir: &Utf8Path) -> Result<File, GitCacheError>
 fn open_lock_file(path: &std::path::Path) -> std::io::Result<File> {
     OpenOptions::new()
         .create(true)
+        .truncate(false) // a pure lock handle: never cut what another holder opened
         .read(true)
         .write(true)
         .open(path)

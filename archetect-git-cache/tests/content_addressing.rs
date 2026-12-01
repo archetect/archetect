@@ -51,6 +51,7 @@ fn opts(interval: Duration) -> FetchOptions {
         offline: false,
         interval,
         pin: RefPin::Infer,
+        source: None,
     }
 }
 

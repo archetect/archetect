@@ -64,6 +64,7 @@ fn opts(pull: PullPolicy, offline: bool, interval: Duration, pin: RefPin) -> Fet
         offline,
         interval,
         pin,
+        source: None,
     }
 }
 

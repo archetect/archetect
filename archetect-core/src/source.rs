@@ -328,6 +328,7 @@ fn resolve_git_source_with(
         // archetect parses `url#ref` without knowing whether `ref` is a tag or a branch — let the
         // crate infer immutability from how the ref resolves locally.
         pin: RefPin::Infer,
+        source: None,
     };
 
     let cache_root = archetect.layout().cache_dir();

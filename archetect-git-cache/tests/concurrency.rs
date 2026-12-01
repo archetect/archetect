@@ -61,6 +61,7 @@ fn concurrent_resolves_into_one_cold_cache_do_not_corrupt() {
                     offline: false,
                     interval: std::time::Duration::from_secs(3600),
                     pin: RefPin::Infer,
+                    source: None,
                 };
                 resolve(&url, Some("main"), &cache_root, &opts)
             })

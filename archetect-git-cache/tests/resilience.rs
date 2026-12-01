@@ -41,6 +41,7 @@ fn opts(pull: PullPolicy) -> FetchOptions {
         offline: false,
         interval: Duration::from_secs(3600),
         pin: RefPin::Infer,
+        source: None,
     }
 }
 
@@ -54,10 +55,8 @@ fn a_stalled_remote_is_bounded_not_forever() {
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
         let mut held = Vec::new();
-        for stream in listener.incoming() {
-            if let Ok(s) = stream {
-                held.push(s); // accept, hold open, never respond
-            }
+        for s in listener.incoming().flatten() {
+            held.push(s); // accept, hold open, never respond
         }
     });
 
