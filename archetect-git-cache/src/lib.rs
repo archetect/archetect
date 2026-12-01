@@ -68,18 +68,21 @@ pub struct FetchOptions {
 ///
 /// [`resolve`] asks it ONLY when the requested ref is a full commit id ([`RefPin::Immutable`], or
 /// [`RefPin::Infer`] with a 40-hex ref that isn't a local branch or tag) that the mirror does not
-/// already hold, and before any network clone or fetch. When the mirror doesn't exist yet, the
-/// crate first creates an empty bare repository there (with the `origin` remote a mirror clone
-/// would have) so the source can fetch into it. The call is made under the per-repo write lock.
+/// already hold, and before any network clone or fetch. The call is made under the per-repo write
+/// lock.
 ///
-/// The crate never trusts the source's word: after `fill` returns it looks the commit up BY ITS
-/// OID in the mirror (and walks its tree, so nothing it needs is missing). Git hashed every object
-/// as it indexed it, so a commit found under that oid IS that content — no digest is needed. If
-/// `fill` errs, or the commit still isn't there, the resolve takes today's network path unchanged.
+/// The source never touches the mirror. It is handed a fresh, EMPTY bare repository the crate made
+/// for this one call (beside the mirror, removed afterwards) and may put anything there — any
+/// objects, any refs. The crate never trusts the source's word: it looks the commit up BY ITS OID
+/// in that scratch repo (and walks its tree, so nothing it needs is missing). Git hashed every
+/// object as it indexed it, so a commit found under that oid IS that content — no digest is
+/// needed. Only then does the crate copy exactly that commit into the mirror, under its own
+/// reserved ref `refs/archetect/pinned/<oid>`, so no branch or tag in the mirror can move. If
+/// `fill` errs, or the commit isn't there, the resolve takes today's network path unchanged.
 pub trait MirrorSource: Send + Sync + std::fmt::Debug {
-    /// Make the bare mirror at `mirror_dir` hold commit `oid` of `url`, with everything its tree
-    /// reaches. Where it puts refs is the source's choice; the crate resolves by oid.
-    fn fill(&self, url: &str, oid: &str, mirror_dir: &Utf8Path) -> Result<(), String>;
+    /// Make the empty bare repo at `scratch_dir` hold commit `oid` of `url`, with everything its
+    /// tree reaches. Refs are the source's choice; the crate reads only the commit, by oid.
+    fn fill(&self, url: &str, oid: &str, scratch_dir: &Utf8Path) -> Result<(), String>;
 }
 
 /// When a [`resolve`] checks the remote. The two ends exist for the two fundamental consumption
@@ -708,9 +711,17 @@ fn mirror_holds_commit(sources_dir: &Utf8Path, oid: &str) -> bool {
     complete && walked.is_ok()
 }
 
-/// Ask `source` to fill the mirror with `oid`; `true` only when the mirror then holds it. Every
-/// failure is logged and answered `false`, so the caller takes today's network path. A mirror dir
-/// this call created is removed again on failure, leaving the cache exactly as it found it.
+/// The ref namespace the crate owns inside a mirror: a commit filled by a [`MirrorSource`] is kept
+/// alive under `refs/archetect/pinned/<oid>`. Never a branch or a tag, and never resolved for a
+/// symbolic ref (see [`is_reserved_ref`]).
+const PINNED_REF_PREFIX: &str = "refs/archetect/pinned/";
+
+/// Ask `source` to fill a SCRATCH bare repo with `oid`, verify it there, then copy exactly that one
+/// commit into the mirror under the crate's reserved ref — so the source can never move a branch or
+/// a tag in the mirror. `true` only when the mirror then holds the commit. Every failure is logged
+/// and answered `false`, so the caller takes today's network path; the scratch repo is always
+/// removed, and a mirror dir this call created is removed again on failure, leaving the cache
+/// exactly as it found it.
 fn fill_from_source(
     source: &dyn MirrorSource,
     url: &str,
@@ -718,26 +729,85 @@ fn fill_from_source(
     sources_dir: &Utf8Path,
 ) -> Result<bool, GitCacheError> {
     let created = !sources_dir.exists();
-    if created {
-        if let Err(e) = init_empty_mirror(url, sources_dir) {
-            debug!("git-cache {sources_dir}: could not create an empty mirror for the source ({e}); using the network");
-            let _ = std::fs::remove_dir_all(sources_dir.as_std_path());
-            return Ok(false);
-        }
-    }
-    let reason = match source.fill(url, oid, sources_dir) {
-        Err(e) => format!("the source failed: {e}"),
-        Ok(()) if mirror_holds_commit(sources_dir, oid) => {
+    let scratch = scratch_path(sources_dir);
+    let outcome = fill_via_scratch(source, url, oid, sources_dir, &scratch, created);
+    let _ = std::fs::remove_dir_all(scratch.as_std_path());
+    match outcome {
+        Ok(()) => {
             debug!("git-cache {url} @ {oid}: filled by the mirror source");
-            return Ok(true);
+            Ok(true)
         }
-        Ok(()) => "the source returned but the mirror does not hold that commit".to_string(),
-    };
-    debug!("git-cache {url} @ {oid}: {reason}; using the network");
-    if created {
-        std::fs::remove_dir_all(sources_dir.as_std_path())?;
+        Err(reason) => {
+            debug!("git-cache {url} @ {oid}: {reason}; using the network");
+            if created && sources_dir.exists() {
+                std::fs::remove_dir_all(sources_dir.as_std_path())?;
+            }
+            Ok(false)
+        }
     }
-    Ok(false)
+}
+
+/// The steps of [`fill_from_source`]; `Err` carries the reason the fill was not taken.
+fn fill_via_scratch(
+    source: &dyn MirrorSource,
+    url: &str,
+    oid: &str,
+    sources_dir: &Utf8Path,
+    scratch: &Utf8Path,
+    created: bool,
+) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(scratch.as_std_path()); // a crashed call's leftover
+    let scratch_repo =
+        Repository::init_bare(scratch.as_std_path()).map_err(|e| format!("could not create a scratch repo: {e}"))?;
+    source
+        .fill(url, oid, scratch)
+        .map_err(|e| format!("the source failed: {e}"))?;
+    if !mirror_holds_commit(scratch, oid) {
+        return Err("the source returned but its repo does not hold that commit".to_string());
+    }
+    // Pin the verified commit under the crate's own name in the scratch repo, then fetch exactly
+    // that ref into the mirror: no other refspec, no tag following, no pruning.
+    let pinned_ref = format!("{PINNED_REF_PREFIX}{oid}");
+    let commit = git2::Oid::from_str(oid).map_err(|e| e.to_string())?;
+    scratch_repo
+        .reference(&pinned_ref, commit, true, "archetect: verified pinned commit")
+        .map_err(|e| format!("could not pin the commit in the scratch repo: {e}"))?;
+    drop(scratch_repo);
+
+    if created {
+        init_empty_mirror(url, sources_dir).map_err(|e| format!("could not create an empty mirror: {e}"))?;
+    }
+    let mirror = Repository::open_bare(sources_dir.as_std_path()).map_err(|e| e.to_string())?;
+    let mut remote = mirror.remote_anonymous(scratch.as_str()).map_err(|e| e.to_string())?;
+    let mut fo = git2::FetchOptions::new();
+    fo.download_tags(git2::AutotagOption::None);
+    fo.prune(git2::FetchPrune::Off);
+    fo.update_fetchhead(false);
+    remote
+        .fetch(&[format!("+{pinned_ref}:{pinned_ref}").as_str()], Some(&mut fo), None)
+        .map_err(|e| format!("could not copy the commit into the mirror: {e}"))?;
+    if !mirror_holds_commit(sources_dir, oid) {
+        return Err("the mirror does not hold that commit after the copy".to_string());
+    }
+    Ok(())
+}
+
+/// The per-call scratch repo beside the mirror: `sources/<hash>.fill-<pid>`. Only ever touched under
+/// the mirror's write lock, so the pid makes it unique across processes.
+fn scratch_path(sources_dir: &Utf8Path) -> Utf8PathBuf {
+    let name = sources_dir.file_name().unwrap_or("cache");
+    let leaf = format!("{name}.fill-{}", std::process::id());
+    match sources_dir.parent() {
+        Some(parent) => parent.join(leaf),
+        None => Utf8PathBuf::from(leaf),
+    }
+}
+
+/// Does `gitref` name the crate's reserved namespace? Such a name is never resolved from the
+/// mirror for a caller: only the crate writes there, and a caller's ref means the remote's.
+fn is_reserved_ref(gitref: &str) -> bool {
+    let full = gitref.strip_prefix("refs/").unwrap_or(gitref);
+    full.starts_with(&PINNED_REF_PREFIX["refs/".len()..])
 }
 
 /// An empty bare repository shaped like [`git::clone_mirror`]'s result before its first fetch: an
@@ -761,7 +831,8 @@ fn is_tag(repo: &Repository, gitref: &str) -> bool {
 
 /// Is `gitref` resolvable in the mirror at all (branch, tag, or commit)?
 fn ref_exists_local(repo: &Repository, gitref: &str) -> bool {
-    repo.revparse_single(gitref).is_ok() || repo.revparse_single(&format!("{gitref}^{{commit}}")).is_ok()
+    !is_reserved_ref(gitref)
+        && (repo.revparse_single(gitref).is_ok() || repo.revparse_single(&format!("{gitref}^{{commit}}")).is_ok())
 }
 
 fn repo_has_any_ref(repo: &Repository) -> bool {
@@ -811,6 +882,9 @@ fn is_immutable(pin: RefPin, repo: &Repository, gitref: Option<&str>) -> bool {
 /// No checkout — content-addressing checks out per-commit into `trees/`.
 fn resolve_oid(repo: &Repository, gitref: Option<&str>) -> Result<(String, String), GitCacheError> {
     let resolved_ref = match gitref {
+        Some(g) if is_reserved_ref(g) => {
+            return Err(GitCacheError::Remote(format!("ref `{g}` is reserved by the cache")));
+        }
         Some(g) => g.to_string(),
         None => default_branch(repo)?,
     };
@@ -931,6 +1005,28 @@ mod tests {
         assert_ne!(slug_for(Some("main")), slug_for(None));
         assert_eq!(slug_for(Some("v1")).len(), 16);
         assert!(slug_for(Some("v1")).chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    /// The crate's reserved namespace is never a caller's ref, by any spelling, even when the
+    /// mirror holds it — `resolve_oid` refuses it too, so this pins the first guard on its own.
+    #[test]
+    fn the_reserved_namespace_is_never_a_local_ref() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init_bare(dir.path()).unwrap();
+        let tree = repo.treebuilder(None).unwrap().write().unwrap();
+        let tree = repo.find_tree(tree).unwrap();
+        let sig = git2::Signature::now("gitcache", "gitcache@example.com").unwrap();
+        let oid = repo.commit(None, &sig, &sig, "pinned", &tree, &[]).unwrap();
+        let pinned = format!("{PINNED_REF_PREFIX}{oid}");
+        repo.reference(&pinned, oid, true, "test").unwrap();
+
+        for name in [pinned.clone(), format!("archetect/pinned/{oid}")] {
+            assert!(is_reserved_ref(&name), "{name}");
+            assert!(!ref_exists_local(&repo, &name), "{name} resolved locally");
+            assert!(resolve_oid(&repo, Some(&name)).is_err(), "{name} resolved to an oid");
+        }
+        assert!(!is_reserved_ref("main") && !is_reserved_ref("refs/heads/archetect/pinned/x"));
+        assert!(ref_exists_local(&repo, &oid.to_string()), "the bare oid still resolves");
     }
 
     #[test]

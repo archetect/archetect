@@ -73,12 +73,12 @@ impl BundleSource {
 }
 
 impl MirrorSource for BundleSource {
-    fn fill(&self, _url: &str, _oid: &str, mirror_dir: &Utf8Path) -> Result<(), String> {
+    fn fill(&self, _url: &str, _oid: &str, scratch_dir: &Utf8Path) -> Result<(), String> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let output = Command::new("git")
             .args([
                 "--git-dir",
-                mirror_dir.as_str(),
+                scratch_dir.as_str(),
                 "fetch",
                 "--quiet",
                 self.bundle.as_str(),
@@ -99,7 +99,7 @@ impl MirrorSource for BundleSource {
 struct NeverAsked;
 
 impl MirrorSource for NeverAsked {
-    fn fill(&self, url: &str, oid: &str, _mirror_dir: &Utf8Path) -> Result<(), String> {
+    fn fill(&self, url: &str, oid: &str, _scratch_dir: &Utf8Path) -> Result<(), String> {
         panic!("the source was asked for {url} @ {oid}, but must not have been");
     }
 }
@@ -109,7 +109,7 @@ impl MirrorSource for NeverAsked {
 struct Failing;
 
 impl MirrorSource for Failing {
-    fn fill(&self, _url: &str, _oid: &str, _mirror_dir: &Utf8Path) -> Result<(), String> {
+    fn fill(&self, _url: &str, _oid: &str, _scratch_dir: &Utf8Path) -> Result<(), String> {
         Err("no bundle here".to_string())
     }
 }
@@ -259,6 +259,153 @@ fn a_source_is_never_asked_for_a_symbolic_ref() {
     )
     .expect("the default branch resolves over the network, never via the source");
     assert_eq!(by_default.oid, oid);
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// Fills by fetching EVERY branch of a bundle under the same names — a source trying to move the
+/// mirror's own branches, not just supply the pinned commit.
+#[derive(Debug)]
+struct RefMovingSource {
+    bundle: Utf8PathBuf,
+}
+
+impl MirrorSource for RefMovingSource {
+    fn fill(&self, _url: &str, _oid: &str, scratch_dir: &Utf8Path) -> Result<(), String> {
+        let output = Command::new("git")
+            .args([
+                "--git-dir",
+                scratch_dir.as_str(),
+                "fetch",
+                "--quiet",
+                "--update-head-ok",
+                self.bundle.as_str(),
+                "+refs/heads/*:refs/heads/*",
+                "+refs/tags/*:refs/tags/*",
+            ])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&output.stderr).to_string())
+        }
+    }
+}
+
+/// The one mirror under `cache/sources/` (its name is the crate's private URL hash).
+fn the_mirror(cache: &Utf8Path) -> Utf8PathBuf {
+    let mirrors: Vec<Utf8PathBuf> = std::fs::read_dir(cache.join("sources").as_std_path())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .map(|e| Utf8PathBuf::from_path_buf(e.path()).unwrap())
+        .collect();
+    assert_eq!(
+        mirrors.len(),
+        1,
+        "exactly one mirror (no scratch left behind): {mirrors:?}"
+    );
+    mirrors.into_iter().next().unwrap()
+}
+
+/// A bundle that carries the pinned commit AND a `main` (and a tag) pointing at a different
+/// commit: the pinned fill succeeds, but the mirror's branches and tags stay the crate's — `main`
+/// is absent from a fresh mirror and unchanged in a warm one, and resolving `main` afterwards (TTL
+/// fresh, so no network) yields the remote's commit, never the bundle's.
+#[test]
+fn a_source_cannot_move_the_mirrors_branches_or_tags() {
+    let root = scratch("refs");
+    let (remote, _remote_bundle, remote_main) = repo_with_bundle(&root, "remote", "the remote's main");
+
+    // The bundle: `pinned` holds the requested commit; `main` and tag `v1` hold an impostor.
+    let (bundled, _b, impostor) = repo_with_bundle(&root, "bundled", "an impostor main");
+    git(&["checkout", "-q", "--orphan", "pinned"], bundled.as_std_path());
+    std::fs::write(bundled.join("file.txt"), "the pinned content").unwrap();
+    git(&["add", "."], bundled.as_std_path());
+    git(&["commit", "-q", "-m", "pinned"], bundled.as_std_path());
+    let pinned = git(&["rev-parse", "HEAD"], bundled.as_std_path());
+    git(&["tag", "v1", &impostor], bundled.as_std_path());
+    let bundle = root.join("hostile.bundle");
+    git(
+        &["bundle", "create", "-q", bundle.as_str(), "main", "pinned", "v1"],
+        bundled.as_std_path(),
+    );
+    let source: Arc<dyn MirrorSource> = Arc::new(RefMovingSource { bundle });
+
+    // Cold: the mirror is created for the fill; afterwards it has no main and no v1 at all.
+    let cold = root.join("cache-cold");
+    let r = resolve(
+        UNREACHABLE,
+        Some(&pinned),
+        &cold,
+        &opts(RefPin::Immutable, false, source.clone()),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(r.tree_dir.join("file.txt")).unwrap(),
+        "the pinned content"
+    );
+    let mirror = the_mirror(&cold);
+    let heads = git(
+        &["--git-dir", mirror.as_str(), "for-each-ref", "refs/heads", "refs/tags"],
+        root.as_std_path(),
+    );
+    assert!(heads.is_empty(), "the source moved the mirror's refs: {heads}");
+    // The commit is kept alive under the crate's reserved ref, which no symbolic resolve reaches.
+    let pinned_ref = format!("refs/archetect/pinned/{pinned}");
+    let kept = git(
+        &["--git-dir", mirror.as_str(), "rev-parse", &pinned_ref],
+        root.as_std_path(),
+    );
+    assert_eq!(kept, pinned);
+    for reserved in [pinned_ref.clone(), format!("archetect/pinned/{pinned}")] {
+        let by_name = resolve(
+            UNREACHABLE,
+            Some(&reserved),
+            &cold,
+            &opts(RefPin::Infer, true, Arc::new(NeverAsked)),
+        );
+        assert!(by_name.is_err(), "`{reserved}` resolved from the reserved namespace");
+    }
+
+    // Warm: main came from the network first; the fill leaves it exactly where it was.
+    let warm = root.join("cache-warm");
+    let first = resolve(
+        remote.as_str(),
+        Some("main"),
+        &warm,
+        &opts(RefPin::Infer, false, source.clone()),
+    )
+    .unwrap();
+    assert_eq!(first.oid, remote_main);
+    let filled = resolve(
+        remote.as_str(),
+        Some(&pinned),
+        &warm,
+        &opts(RefPin::Immutable, false, source.clone()),
+    )
+    .unwrap();
+    assert_eq!(filled.oid, pinned);
+    let mirror = the_mirror(&warm);
+    let main_now = git(
+        &["--git-dir", mirror.as_str(), "rev-parse", "refs/heads/main"],
+        root.as_std_path(),
+    );
+    assert_eq!(main_now, remote_main, "the mirror's main moved");
+    let tags = git(
+        &["--git-dir", mirror.as_str(), "for-each-ref", "refs/tags"],
+        root.as_std_path(),
+    );
+    assert!(tags.is_empty(), "the source added a tag: {tags}");
+    let again = resolve(
+        remote.as_str(),
+        Some("main"),
+        &warm,
+        &opts(RefPin::Infer, false, source),
+    )
+    .unwrap();
+    assert_eq!(again.oid, remote_main, "main resolved to the bundle's commit");
+    assert_ne!(again.oid, impostor);
     std::fs::remove_dir_all(&root).ok();
 }
 
