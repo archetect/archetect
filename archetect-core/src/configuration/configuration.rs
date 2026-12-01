@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use archetect_api::{ContextMap, ContextValue};
 
+use crate::configuration::configuration_cache_section::ConfigurationCacheSection;
 use crate::configuration::configuration_client_section::ConfigurationClientSection;
 use crate::configuration::configuration_local_section::ConfigurationLocalsSection;
 use crate::configuration::configuration_security_sections::{
@@ -35,6 +36,8 @@ pub struct Configuration {
     client: Option<ConfigurationClientSection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     switches: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cache: Option<ConfigurationCacheSection>,
 }
 
 impl Configuration {
@@ -161,6 +164,17 @@ impl Configuration {
         self.client.as_ref()
     }
 
+    pub fn cache(&self) -> Option<&ConfigurationCacheSection> {
+        self.cache.as_ref()
+    }
+
+    /// Put a bundle mirror in front of git for pinned commits — `cache.bundle_mirror` in code, for
+    /// an embedder that builds its `Configuration` without the YAML layers.
+    pub fn with_bundle_mirror(mut self, base: impl Into<String>) -> Self {
+        self.cache = Some(self.cache.take().unwrap_or_default().with_bundle_mirror(base));
+        self
+    }
+
     pub fn to_yaml(&self) -> String {
         serde_yaml::to_string(&self).expect("Unexpected error converting Configuration to yaml")
     }
@@ -180,6 +194,7 @@ impl Default for Configuration {
             server: Default::default(),
             client: Default::default(),
             switches: Default::default(),
+            cache: Default::default(),
         }
     }
 }
@@ -273,6 +288,28 @@ mod tests {
         assert_eq!(
             tls.client_ca().and_then(|p| p.to_str()),
             Some("/etc/archetect/clients-ca.crt")
+        );
+    }
+
+    #[test]
+    fn test_cache_section_parses() {
+        let yaml = indoc! {r#"
+            bundle_mirror: https://mirror.example.com/bundles
+        "#};
+        let section: ConfigurationCacheSection = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(section.bundle_mirror(), Some("https://mirror.example.com/bundles"));
+
+        let empty: ConfigurationCacheSection = serde_yaml::from_str("{}").unwrap();
+        assert_eq!(empty.bundle_mirror(), None);
+
+        // Absent by default, and so absent from the serialized defaults.
+        let defaults = Configuration::default();
+        assert!(defaults.cache().is_none());
+        assert!(!defaults.to_yaml().contains("cache:"));
+        let set = Configuration::default().with_bundle_mirror("https://m.example.com");
+        assert_eq!(
+            set.cache().and_then(|c| c.bundle_mirror()),
+            Some("https://m.example.com")
         );
     }
 

@@ -328,7 +328,7 @@ fn resolve_git_source_with(
         // archetect parses `url#ref` without knowing whether `ref` is a tag or a branch — let the
         // crate infer immutability from how the ref resolves locally.
         pin: RefPin::Infer,
-        source: None,
+        source: mirror_source(archetect.configuration())?,
     };
 
     let cache_root = archetect.layout().cache_dir();
@@ -344,6 +344,21 @@ fn resolve_git_source_with(
 }
 
 
+/// The git cache's [`MirrorSource`](archetect_git_cache::MirrorSource) for this configuration:
+/// an [`HttpBundleMirror`](crate::bundle_mirror::HttpBundleMirror) when `cache.bundle_mirror` is
+/// set, else none (the cache behaves exactly as without the seam). A malformed or credentialed
+/// URL is an error, never a silently ignored setting.
+fn mirror_source(
+    configuration: &crate::configuration::Configuration,
+) -> Result<Option<std::sync::Arc<dyn archetect_git_cache::MirrorSource>>, SourceError> {
+    let Some(base) = configuration.cache().and_then(|c| c.bundle_mirror()) else {
+        return Ok(None);
+    };
+    let mirror = crate::bundle_mirror::HttpBundleMirror::new(base)
+        .map_err(|e| SourceError::RemoteSourceError(format!("cache.bundle_mirror: {e}")))?;
+    Ok(Some(std::sync::Arc::new(mirror)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,5 +370,30 @@ mod tests {
             .unwrap();
         assert_eq!(&captures[1], "github.com");
         assert_eq!(&captures[2], "archetect/archetect.git");
+    }
+
+    /// `cache.bundle_mirror` is what puts a bundle mirror in front of git: absent → no source (the
+    /// git cache behaves exactly as before), set → an HttpBundleMirror at that base, malformed or
+    /// credentialed → a loud error rather than a silently ignored setting.
+    #[test]
+    fn the_bundle_mirror_source_follows_cache_bundle_mirror() {
+        use crate::configuration::Configuration;
+
+        assert!(mirror_source(&Configuration::default()).unwrap().is_none());
+
+        let configured = Configuration::default().with_bundle_mirror("https://mirror.example.com/bundles/");
+        let source = mirror_source(&configured)
+            .unwrap()
+            .expect("a configured mirror is a source");
+        let shown = format!("{source:?}");
+        assert!(shown.contains("HttpBundleMirror"), "{shown}");
+        assert!(shown.contains("https://mirror.example.com/bundles"), "{shown}");
+
+        for bad in ["https://user:secret@mirror.example.com", "ftp://mirror.example.com"] {
+            let err = mirror_source(&Configuration::default().with_bundle_mirror(bad)).unwrap_err();
+            let text = err.to_string();
+            assert!(text.contains("cache.bundle_mirror"), "{text}");
+            assert!(!text.contains("secret"), "the error echoed the credential: {text}");
+        }
     }
 }

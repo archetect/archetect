@@ -610,8 +610,9 @@ fn slug_for(gitref: Option<&str>) -> String {
 }
 
 /// A farmhash hex key of the repo URL (lightly normalized) — the `sources/`/`trees/` bucket. Both
-/// tools produce the same key for the same URL, so they can share a cache.
-fn repo_hash(url: &str) -> String {
+/// tools produce the same key for the same URL, so they can share a cache. Public so a
+/// [`MirrorSource`] can key its own store the same way (two repos never share a path).
+pub fn repo_hash(url: &str) -> String {
     let norm = url.trim_end_matches('/');
     let norm = norm.strip_suffix(".git").unwrap_or(norm);
     format!("{:016x}", farmhash::fingerprint64(norm.as_bytes()))

@@ -1,3 +1,4 @@
+mod bundle_mirror;
 mod catalog;
 mod cases;
 mod context;

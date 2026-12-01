@@ -1,4 +1,5 @@
 pub mod archetype;
+pub mod bundle_mirror;
 pub mod catalog;
 pub mod library;
 pub mod configuration;

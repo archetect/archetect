@@ -45,7 +45,7 @@ toml = "1"
 futures = "0.3"
 prost = "0.14"
 tonic-prost = "0.14"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 tokio-stream = "0.1"
 tonic = { version = "0.14", features = ["tls-ring", "tls-webpki-roots"] }
 tonic-health = "0.14"
@@ -58,6 +58,11 @@ zip = "8"
 tar = "0.4"
 flate2 = "1.0"
 http-body-util = "0.1"
+# The bundle mirror's HTTP client. All three are already in the build through octocrab and tonic;
+# naming them here adds no crate, only the direct edge (with the features already compiled).
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "native-tokio", "ring", "tls12", "logging"] }
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
 
