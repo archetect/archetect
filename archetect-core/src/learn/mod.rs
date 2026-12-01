@@ -15,9 +15,20 @@
 use crate::configuration::Configuration;
 use crate::system::SystemLayout;
 
-/// The embedded skill — the practice document served by `archetect skill` and as the MCP
-/// server's `instructions`, so a connected agent starts knowing the loop.
+/// The embedded skill — the practice document served by `archetect skill`, the
+/// `archetect://skill` MCP resource, and `.claude/skills/archetect/SKILL.md` on `--install`.
 pub const SKILL: &str = include_str!("skill.md");
+
+/// The MCP server's `initialize` instructions: ONE short paragraph (at most 500 chars). Clients
+/// relay every connected server's instructions under one shared budget, so this names what
+/// archetect is and the first move, and points at `learn {}` for everything else; the skill's
+/// depth lives in the topics (the loop and the never-guess table in `generation`).
+pub const MCP_INSTRUCTIONS: &str = "Archetect renders archetypes (parameterized project \
+templates with Lua scripting) into working projects: render, don't hand-write the boilerplate \
+an org's archetypes encode. First move: catalog_search { query } to find one, describe { source \
+} to see what it asks, then render { source, destination, answers, use_defaults_all } \
+headlessly with every answer you know. learn {} holds the rest: the loop, authoring, \
+templates, catalogs, and the MCP/CLI split, one topic each.";
 
 /// Every topic the catalog serves. Adding a variant without a markdown file (or vice versa) is a
 /// compile error; forgetting it in a match is too.
@@ -563,6 +574,31 @@ mod tests {
         let err = answer(Some("nope"), &env, Transport::Cli).unwrap_err();
         assert!(err.contains("unknown topic"));
         assert!(err.contains("generation"), "the listing rides the error");
+    }
+
+    /// The MCP `instructions` shrank to a pointer at `learn {}`; what the skill carried that no
+    /// topic served (the never-guess table: learn, introspect, eval, catalog, dry-run) moved
+    /// into `generation`, which the listing names and the `practice`/`loop` aliases reach.
+    #[test]
+    fn the_listing_names_the_topic_carrying_the_moved_skill_text() {
+        let env = RenderEnv::default();
+        for transport in [Transport::Cli, Transport::Mcp] {
+            assert!(listing(transport).contains("generation"));
+        }
+        let text = answer(Some("practice"), &env, Transport::Mcp).unwrap();
+        assert!(
+            text.contains("never guess, ask the binary"),
+            "generation carries the table"
+        );
+        for move_ in [
+            "archetect learn",
+            "introspect",
+            "archetect eval",
+            "catalog_search",
+            "--dry-run",
+        ] {
+            assert!(text.contains(move_), "generation lost the `{move_}` move");
+        }
     }
 
     /// The skill is embedded, non-empty, and teaches the learn rail.

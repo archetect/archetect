@@ -66,8 +66,9 @@ impl ArchetectMcpServer {
 
 #[tool_handler]
 impl ServerHandler for ArchetectMcpServer {
-    /// The server's identity: the embedded skill arrives as `instructions`, so a connected
-    /// agent starts knowing the loop instead of six bare tool names.
+    /// The server's identity: one short paragraph as `instructions` (what archetect is, the
+    /// first move, and `learn {}` for the rest), so it fits the budget a client shares across
+    /// every server it relays; the full skill stays the `archetect://skill` resource.
     fn get_info(&self) -> rmcp::model::ServerInfo {
         rmcp::model::ServerInfo::new(
             rmcp::model::ServerCapabilities::builder()
@@ -75,7 +76,7 @@ impl ServerHandler for ArchetectMcpServer {
                 .enable_resources()
                 .build(),
         )
-        .with_instructions(learn::SKILL)
+        .with_instructions(learn::MCP_INSTRUCTIONS)
     }
 
     /// The learn topics, protocol-native: `archetect://learn/<topic>` + `archetect://skill` —
@@ -873,4 +874,36 @@ fn to_json(response: &ToolResponse) -> String {
 fn to_json_generic<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_string_pretty(value)
         .unwrap_or_else(|e| format!("{{\"error\": \"{}\"}}", e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use archetect_core::configuration::Configuration;
+    use archetect_core::system::RootedSystemLayout;
+
+    fn server() -> ArchetectMcpServer {
+        let archetect = Archetect::builder()
+            .with_configuration(Configuration::default())
+            .with_layout(RootedSystemLayout::temp().expect("temp layout"))
+            .build()
+            .expect("archetect");
+        ArchetectMcpServer::new(archetect)
+    }
+
+    /// Clients relay every server's `initialize` instructions under one shared budget (Claude
+    /// Code keeps ~4k chars across all of Agora's products): archetect's is ONE short paragraph
+    /// that names `learn`, where the rest lives.
+    #[test]
+    fn initialize_instructions_are_one_short_paragraph_naming_learn() {
+        let info = server().get_info();
+        let instructions = info.instructions.expect("instructions");
+        let chars = instructions.chars().count();
+        assert!(chars <= 500, "instructions are {chars} chars; the budget is 500");
+        assert!(
+            instructions.contains("learn {}"),
+            "instructions must point at `learn {{}}`"
+        );
+        assert!(!instructions.trim().contains("\n\n"), "one paragraph, not a document");
+    }
 }

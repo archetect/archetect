@@ -29,6 +29,17 @@ hand-writing the boilerplate forks the conventions.
 | The render must not touch the network | `--offline` (cache-only); see `archetect learn sources` |
 | Generated output looks wrong | Fix the ARCHETYPE and re-render; editing output by hand forks it from its source |
 
+## Learning on the fly: never guess, ask the binary
+
+| You need | Move |
+|---|---|
+| The topic catalog | `archetect learn` · MCP `learn {}` |
+| One topic (aliases work: `atl` → `templates`) | `archetect learn <topic>` · `learn { topic }` |
+| An API's shape: prompts, modules, filters | `archetect introspect <filter>` · MCP `introspect { filter }` |
+| A live behavior: what a filter/case/API call produces | `archetect eval 'return template.render("{{ x \| train_case }}", c)'` |
+| What's renderable here | `archetect ls` / `search` · MCP `catalog_browse` / `catalog_search` |
+| What a render would do | `--dry-run` (a CLI move; MCP vs CLI: `archetect learn mcp`) |
+
 ## What "done" means
 
 A render is done when the destination builds and its checks pass — not when files appeared.
