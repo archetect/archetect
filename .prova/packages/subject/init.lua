@@ -22,8 +22,24 @@ M.bin = prova.fixture("archetect-bin", Scope.Run, function(ctx)
 		-- instrumentation that is the whole reason it was named.
 		return instrumented
 	end
-	shell.run("cargo build -p archetect", { cwd = prova.root, timeout = "600s", check = true })
-	return prova.root .. "/target/debug/archetect"
+	-- Where cargo put it, as cargo says: a target dir set by CARGO_TARGET_DIR, a build dir or .cargo/config (Horai's
+	-- sweeps, a session's warm dirs) is never <root>/target, and a guessed path spawns nothing.
+	local built = shell.run(
+		{ "cargo", "build", "-p", "archetect", "--bin", "archetect", "--message-format=json-render-diagnostics" },
+		{ cwd = prova.root, timeout = "600s", check = true }
+	)
+	local exe
+	for line in (built.stdout or ""):gmatch("[^\n]+") do
+		local ok, msg = pcall(json.decode, line)
+		if ok and type(msg) == "table" and msg.reason == "compiler-artifact" and type(msg.executable) == "string"
+			and msg.target and msg.target.name == "archetect" then
+			exe = msg.executable
+		end
+	end
+	if not exe then
+		error("cargo built archetect but named no executable for it in its artifact messages")
+	end
+	return exe
 end)
 
 return M
