@@ -69,6 +69,24 @@ impl Archetype {
         self.render_with_action(render_context, None)
     }
 
+    /// A top-level render: [`Archetype::render_with_action`], then, once it has completed, its record written to
+    /// `.archetect/rendered.toml` in the destination ([`crate::archetype::rendered`]). A record that can't be written
+    /// is said as a warning naming why; the render it describes has already completed, so it is never failed for it.
+    pub fn render_recorded(
+        &self,
+        render_context: RenderContext,
+        action: Option<&str>,
+    ) -> Result<ContextValue, ArchetypeError> {
+        let recorded = render_context.clone();
+        let value = self.render_with_action(render_context, action)?;
+        if let Err(why) = crate::archetype::rendered::record(&recorded, action) {
+            let _ = self.archetect.request(archetect_api::ScriptMessage::LogWarn(format!(
+                "this render is not recorded: {why}"
+            )));
+        }
+        Ok(value)
+    }
+
     /// Render with an optional catalog action path. When `action` is `Some`,
     /// the path is resolved against the archetype's catalog entries —
     /// groups recurse, leaves render. When `None`, the catalog is presented
@@ -85,6 +103,7 @@ impl Archetype {
         // leaves a half-written tree and tells the caller nothing useful, so
         // the manifest declares what it needs and we settle it here.
         self.manifest().requires().check_capabilities(&self.archetect)?;
+        render_context.record_rendering(crate::archetype::rendered::Link::of(self));
 
         match self.directory().script() {
             Some(script_path) => {

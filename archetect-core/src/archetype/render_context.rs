@@ -1,5 +1,5 @@
 use camino::{Utf8Component, Utf8Path, Utf8PathBuf};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
 
 use archetect_api::{ContextMap, ContextValue};
@@ -11,6 +11,12 @@ use archetect_api::{ContextMap, ContextValue};
 /// contexts, so composition records into one set.
 pub type SwitchRecorder = Arc<Mutex<BTreeSet<String>>>;
 
+/// What this render's prompts resolved, by answer key: asked, answered up front, or taken by default. Shared by
+/// every clone of one render context (a script's `Context.new()` included), never by a child archetype's, so it holds
+/// the top-level archetype's answers. A completed render reads it for `.archetect/rendered.toml`
+/// ([`crate::archetype::rendered`]).
+pub type AnswerRecorder = Arc<Mutex<BTreeMap<String, ContextValue>>>;
+
 #[derive(Clone, Debug)]
 pub struct RenderContext {
     destination: Utf8PathBuf,
@@ -20,6 +26,8 @@ pub struct RenderContext {
     switches: HashSet<String>,
     settings: ContextMap,
     switch_recorder: Option<SwitchRecorder>,
+    answered: AnswerRecorder,
+    rendered: Arc<Mutex<Vec<crate::archetype::rendered::Link>>>,
 }
 
 impl RenderContext {
@@ -43,6 +51,8 @@ impl RenderContext {
             switches: Default::default(),
             settings: Default::default(),
             switch_recorder: None,
+            answered: AnswerRecorder::default(),
+            rendered: Arc::default(),
         }
     }
 
@@ -51,6 +61,32 @@ impl RenderContext {
     pub fn with_switch_recorder(mut self, recorder: SwitchRecorder) -> Self {
         self.switch_recorder = Some(recorder);
         self
+    }
+
+    /// The answers this render's prompts resolved so far, by key (see [`AnswerRecorder`]).
+    pub fn answered(&self) -> BTreeMap<String, ContextValue> {
+        self.answered
+            .lock()
+            .map(|answered| answered.clone())
+            .unwrap_or_default()
+    }
+
+    /// The archetypes this render passed through, in order: a catalog, then the leaf it dispatched to.
+    pub fn rendered(&self) -> Vec<crate::archetype::rendered::Link> {
+        self.rendered.lock().map(|chain| chain.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn record_rendering(&self, link: crate::archetype::rendered::Link) {
+        if let Ok(mut chain) = self.rendered.lock() {
+            chain.push(link);
+        }
+    }
+
+    /// Record that the prompt for `key` resolved to `value`.
+    pub(crate) fn record_answer(&self, key: &str, value: ContextValue) {
+        if let Ok(mut answered) = self.answered.lock() {
+            answered.insert(key.to_owned(), value);
+        }
     }
 
     pub fn switch_recorder(&self) -> Option<&SwitchRecorder> {

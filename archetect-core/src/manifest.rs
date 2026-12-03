@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::collections::HashSet;
 use std::fs;
 
@@ -53,6 +54,15 @@ pub struct Manifest {
     // ── Archetype ──
     #[serde(default)]
     pub templating: TemplatingConfig,
+    /// Facts a completed render makes true of what it rendered, written to `.archetect/rendered.toml` for later
+    /// readers (a tool that wants to know what a repository is, an upgrade render). Generic keys and values chosen by
+    /// the archetype: Archetect gives them no meaning (`facts: { shape: [serves, durable] }`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub facts: BTreeMap<String, serde_yaml::Value>,
+    /// Answer keys whose values are safe to record in `.archetect/rendered.toml`. Every answer's key is recorded;
+    /// its value only when named here, so a secret or a personal answer never lands in the rendered tree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub record_answers: Vec<String>,
 }
 
 /// A recursive catalog entry. Either a leaf (has `source`) or a group (has `catalog`).

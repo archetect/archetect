@@ -112,6 +112,15 @@ impl Context {
         }
     }
 
+    /// A prompt for `key` that resolved to a value is recorded with the value it left in the context, so a completed
+    /// render can say which answers made it ([`RenderContext::answered`]). An unanswered optional prompt or an error
+    /// records nothing.
+    fn answered<T>(&self, key: &str, resolved: &LuaResult<Option<T>>) {
+        if let (Ok(Some(_)), Some(value)) = (resolved, self.data.get(key)) {
+            self.render_context.record_answer(key, value.clone());
+        }
+    }
+
     /// Convert context data to a ContextMap.
     pub fn to_context_map(&self) -> ContextMap {
         self.data.as_map().clone()
@@ -500,6 +509,17 @@ fn extract_cases(opts: &Option<Table>) -> Vec<CaseSpec> {
 /// `prompt_multi_select`. Kept as a free function so both method
 /// registrations can hand it directly to `add_method_mut`.
 fn multiselect_prompt(
+    lua: &mlua::Lua,
+    this: &mut Context,
+    args: (String, String, Table, Option<Table>),
+) -> LuaResult<Option<Vec<String>>> {
+    let asked = args.1.clone();
+    let resolved = multiselect_resolve(lua, this, args);
+    this.answered(&asked, &resolved);
+    resolved
+}
+
+fn multiselect_resolve(
     _lua: &mlua::Lua,
     this: &mut Context,
     (message, key, options, opts): (String, String, Table, Option<Table>),
@@ -819,54 +839,59 @@ impl UserData for Context {
         methods.add_method_mut(
             "prompt_text",
             |_, this, (message, key, opts): (String, String, Option<Table>)| -> LuaResult<Option<String>> {
-                let mut info = TextPromptInfo::new(&message, Some(&key));
-                let cases = extract_cases(&opts);
+                let asked = key.clone();
+                let resolved = (|| -> LuaResult<Option<String>> {
+                    let mut info = TextPromptInfo::new(&message, Some(&key));
+                    let cases = extract_cases(&opts);
 
-                if let Some(ref opts) = opts {
-                    info.default = get_opt_string(opts, "default")?;
-                    info.help = get_opt_string(opts, "help")?;
-                    info.placeholder = get_opt_string(opts, "placeholder")?;
-                    info.min = get_opt_i64(opts, "min")?;
-                    info.max = get_opt_i64(opts, "max")?;
-                    info.pattern = get_opt_string(opts, "pattern")?;
-                    reject_group(opts)?;
-                    info.ui = get_opt_ui(opts)?;
-                    if let Some(optional) = get_opt_bool(opts, "optional")? {
-                        info.optional = optional;
+                    if let Some(ref opts) = opts {
+                        info.default = get_opt_string(opts, "default")?;
+                        info.help = get_opt_string(opts, "help")?;
+                        info.placeholder = get_opt_string(opts, "placeholder")?;
+                        info.min = get_opt_i64(opts, "min")?;
+                        info.max = get_opt_i64(opts, "max")?;
+                        info.pattern = get_opt_string(opts, "pattern")?;
+                        reject_group(opts)?;
+                        info.ui = get_opt_ui(opts)?;
+                        if let Some(optional) = get_opt_bool(opts, "optional")? {
+                            info.optional = optional;
+                        }
                     }
-                }
 
-                let answer_key = get_answer_key(&opts, &key);
-                if let Some(ContextValue::String(answer)) = this.data.get(&answer_key).cloned() {
-                    validate_text_value(&info, &key, &answer)?;
-                    this.store_string_with_cases(&key, &answer, &cases);
-                    return Ok(Some(answer));
-                }
-
-                if this.use_default(&key) {
-                    if let Some(ref default) = info.default {
-                        validate_text_value(&info, &key, default)?;
-                        this.store_string_with_cases(&key, default, &cases);
-                        return Ok(Some(default.clone()));
+                    let answer_key = get_answer_key(&opts, &key);
+                    if let Some(ContextValue::String(answer)) = this.data.get(&answer_key).cloned() {
+                        validate_text_value(&info, &key, &answer)?;
+                        this.store_string_with_cases(&key, &answer, &cases);
+                        return Ok(Some(answer));
                     }
-                    if info.optional {
-                        return Ok(None);
-                    }
-                    return Err(LuaError::RuntimeError(format!(
-                        "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
-                        message, key, key, key
-                    )));
-                }
 
-                let declared = info.clone();
-                let response = this.send_prompt(ScriptMessage::PromptForText(info))?;
-                if let Some(value) = handle_response_string(response)? {
-                    validate_text_value(&declared, &key, &value)?;
-                    this.store_string_with_cases(&key, &value, &cases);
-                    Ok(Some(value))
-                } else {
-                    Ok(None)
-                }
+                    if this.use_default(&key) {
+                        if let Some(ref default) = info.default {
+                            validate_text_value(&info, &key, default)?;
+                            this.store_string_with_cases(&key, default, &cases);
+                            return Ok(Some(default.clone()));
+                        }
+                        if info.optional {
+                            return Ok(None);
+                        }
+                        return Err(LuaError::RuntimeError(format!(
+                            "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
+                            message, key, key, key
+                        )));
+                    }
+
+                    let declared = info.clone();
+                    let response = this.send_prompt(ScriptMessage::PromptForText(info))?;
+                    if let Some(value) = handle_response_string(response)? {
+                        validate_text_value(&declared, &key, &value)?;
+                        this.store_string_with_cases(&key, &value, &cases);
+                        Ok(Some(value))
+                    } else {
+                        Ok(None)
+                    }
+                })();
+                this.answered(&asked, &resolved);
+                resolved
             },
         );
 
@@ -874,54 +899,59 @@ impl UserData for Context {
         methods.add_method_mut(
             "prompt_int",
             |_, this, (message, key, opts): (String, String, Option<Table>)| -> LuaResult<Option<i64>> {
-                let mut info = IntPromptInfo::new(&message, Some(&key));
+                let asked = key.clone();
+                let resolved = (|| -> LuaResult<Option<i64>> {
+                    let mut info = IntPromptInfo::new(&message, Some(&key));
 
-                if let Some(ref opts) = opts {
-                    info.default = get_opt_i64(opts, "default")?;
-                    info.help = get_opt_string(opts, "help")?;
-                    info.placeholder = get_opt_string(opts, "placeholder")?;
-                    info.min = get_opt_i64(opts, "min")?;
-                    info.max = get_opt_i64(opts, "max")?;
-                    reject_group(opts)?;
-                    info.ui = get_opt_ui(opts)?;
-                    if let Some(optional) = get_opt_bool(opts, "optional")? {
-                        info.optional = optional;
+                    if let Some(ref opts) = opts {
+                        info.default = get_opt_i64(opts, "default")?;
+                        info.help = get_opt_string(opts, "help")?;
+                        info.placeholder = get_opt_string(opts, "placeholder")?;
+                        info.min = get_opt_i64(opts, "min")?;
+                        info.max = get_opt_i64(opts, "max")?;
+                        reject_group(opts)?;
+                        info.ui = get_opt_ui(opts)?;
+                        if let Some(optional) = get_opt_bool(opts, "optional")? {
+                            info.optional = optional;
+                        }
                     }
-                }
 
-                let answer_key = get_answer_key(&opts, &key);
-                if let Some(ContextValue::Integer(v)) = this.data.get(&answer_key).cloned() {
-                    validate_int_value(&info, &key, v)?;
-                    if answer_key != key {
-                        this.data.insert(key, ContextValue::Integer(v));
+                    let answer_key = get_answer_key(&opts, &key);
+                    if let Some(ContextValue::Integer(v)) = this.data.get(&answer_key).cloned() {
+                        validate_int_value(&info, &key, v)?;
+                        if answer_key != key {
+                            this.data.insert(key, ContextValue::Integer(v));
+                        }
+                        return Ok(Some(v));
                     }
-                    return Ok(Some(v));
-                }
 
-                if this.use_default(&key) {
-                    if let Some(default) = info.default {
-                        validate_int_value(&info, &key, default)?;
-                        this.data.insert(key, ContextValue::Integer(default));
-                        return Ok(Some(default));
+                    if this.use_default(&key) {
+                        if let Some(default) = info.default {
+                            validate_int_value(&info, &key, default)?;
+                            this.data.insert(key, ContextValue::Integer(default));
+                            return Ok(Some(default));
+                        }
+                        if info.optional {
+                            return Ok(None);
+                        }
+                        return Err(LuaError::RuntimeError(format!(
+                            "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
+                            message, key, key, key
+                        )));
                     }
-                    if info.optional {
-                        return Ok(None);
-                    }
-                    return Err(LuaError::RuntimeError(format!(
-                        "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
-                        message, key, key, key
-                    )));
-                }
 
-                let declared = info.clone();
-                let response = this.send_prompt(ScriptMessage::PromptForInt(info))?;
-                if let Some(value) = handle_response_int(response)? {
-                    validate_int_value(&declared, &key, value)?;
-                    this.data.insert(key, ContextValue::Integer(value));
-                    Ok(Some(value))
-                } else {
-                    Ok(None)
-                }
+                    let declared = info.clone();
+                    let response = this.send_prompt(ScriptMessage::PromptForInt(info))?;
+                    if let Some(value) = handle_response_int(response)? {
+                        validate_int_value(&declared, &key, value)?;
+                        this.data.insert(key, ContextValue::Integer(value));
+                        Ok(Some(value))
+                    } else {
+                        Ok(None)
+                    }
+                })();
+                this.answered(&asked, &resolved);
+                resolved
             },
         );
 
@@ -929,48 +959,53 @@ impl UserData for Context {
         methods.add_method_mut(
             "prompt_confirm",
             |_, this, (message, key, opts): (String, String, Option<Table>)| -> LuaResult<Option<bool>> {
-                let mut info = BoolPromptInfo::new(&message, Some(&key));
+                let asked = key.clone();
+                let resolved = (|| -> LuaResult<Option<bool>> {
+                    let mut info = BoolPromptInfo::new(&message, Some(&key));
 
-                if let Some(ref opts) = opts {
-                    info.default = get_opt_bool(opts, "default")?;
-                    info.help = get_opt_string(opts, "help")?;
-                    info.placeholder = get_opt_string(opts, "placeholder")?;
-                    reject_group(opts)?;
-                    info.ui = get_opt_ui(opts)?;
-                    if let Some(optional) = get_opt_bool(opts, "optional")? {
-                        info.optional = optional;
+                    if let Some(ref opts) = opts {
+                        info.default = get_opt_bool(opts, "default")?;
+                        info.help = get_opt_string(opts, "help")?;
+                        info.placeholder = get_opt_string(opts, "placeholder")?;
+                        reject_group(opts)?;
+                        info.ui = get_opt_ui(opts)?;
+                        if let Some(optional) = get_opt_bool(opts, "optional")? {
+                            info.optional = optional;
+                        }
                     }
-                }
 
-                let answer_key = get_answer_key(&opts, &key);
-                if let Some(ContextValue::Boolean(v)) = this.data.get(&answer_key).cloned() {
-                    if answer_key != key {
-                        this.data.insert(key, ContextValue::Boolean(v));
+                    let answer_key = get_answer_key(&opts, &key);
+                    if let Some(ContextValue::Boolean(v)) = this.data.get(&answer_key).cloned() {
+                        if answer_key != key {
+                            this.data.insert(key, ContextValue::Boolean(v));
+                        }
+                        return Ok(Some(v));
                     }
-                    return Ok(Some(v));
-                }
 
-                if this.use_default(&key) {
-                    if let Some(default) = info.default {
-                        this.data.insert(key, ContextValue::Boolean(default));
-                        return Ok(Some(default));
+                    if this.use_default(&key) {
+                        if let Some(default) = info.default {
+                            this.data.insert(key, ContextValue::Boolean(default));
+                            return Ok(Some(default));
+                        }
+                        if info.optional {
+                            return Ok(None);
+                        }
+                        return Err(LuaError::RuntimeError(format!(
+                            "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
+                            message, key, key, key
+                        )));
                     }
-                    if info.optional {
-                        return Ok(None);
-                    }
-                    return Err(LuaError::RuntimeError(format!(
-                        "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
-                        message, key, key, key
-                    )));
-                }
 
-                let response = this.send_prompt(ScriptMessage::PromptForBool(info))?;
-                if let Some(value) = handle_response_bool(response)? {
-                    this.data.insert(key, ContextValue::Boolean(value));
-                    Ok(Some(value))
-                } else {
-                    Ok(None)
-                }
+                    let response = this.send_prompt(ScriptMessage::PromptForBool(info))?;
+                    if let Some(value) = handle_response_bool(response)? {
+                        this.data.insert(key, ContextValue::Boolean(value));
+                        Ok(Some(value))
+                    } else {
+                        Ok(None)
+                    }
+                })();
+                this.answered(&asked, &resolved);
+                resolved
             },
         );
 
@@ -981,52 +1016,57 @@ impl UserData for Context {
              this,
              (message, key, options, opts): (String, String, Table, Option<Table>)|
              -> LuaResult<Option<String>> {
-                let options = parse_prompt_options(&options)?;
-                let mut info = SelectPromptInfo::new(&message, Some(&key), options);
-                let cases = extract_cases(&opts);
+                let asked = key.clone();
+                let resolved = (|| -> LuaResult<Option<String>> {
+                    let options = parse_prompt_options(&options)?;
+                    let mut info = SelectPromptInfo::new(&message, Some(&key), options);
+                    let cases = extract_cases(&opts);
 
-                if let Some(ref opts) = opts {
-                    info.default = get_opt_string(opts, "default")?;
-                    info.help = get_opt_string(opts, "help")?;
-                    info.placeholder = get_opt_string(opts, "placeholder")?;
-                    reject_group(opts)?;
-                    info.ui = get_opt_ui(opts)?;
-                    if let Some(optional) = get_opt_bool(opts, "optional")? {
-                        info.optional = optional;
+                    if let Some(ref opts) = opts {
+                        info.default = get_opt_string(opts, "default")?;
+                        info.help = get_opt_string(opts, "help")?;
+                        info.placeholder = get_opt_string(opts, "placeholder")?;
+                        reject_group(opts)?;
+                        info.ui = get_opt_ui(opts)?;
+                        if let Some(optional) = get_opt_bool(opts, "optional")? {
+                            info.optional = optional;
+                        }
+                        if let Some(allow_other) = get_opt_bool(opts, "allow_other")? {
+                            info.allow_other = allow_other;
+                        }
+                        info.other_label = get_opt_string(opts, "other_label")?;
                     }
-                    if let Some(allow_other) = get_opt_bool(opts, "allow_other")? {
-                        info.allow_other = allow_other;
-                    }
-                    info.other_label = get_opt_string(opts, "other_label")?;
-                }
 
-                let answer_key = get_answer_key(&opts, &key);
-                if let Some(ContextValue::String(v)) = this.data.get(&answer_key).cloned() {
-                    this.store_string_with_cases(&key, &v, &cases);
-                    return Ok(Some(v));
-                }
-
-                if this.use_default(&key) {
-                    if let Some(ref default) = info.default {
-                        this.store_string_with_cases(&key, default, &cases);
-                        return Ok(Some(default.clone()));
+                    let answer_key = get_answer_key(&opts, &key);
+                    if let Some(ContextValue::String(v)) = this.data.get(&answer_key).cloned() {
+                        this.store_string_with_cases(&key, &v, &cases);
+                        return Ok(Some(v));
                     }
-                    if info.optional {
-                        return Ok(None);
-                    }
-                    return Err(LuaError::RuntimeError(format!(
-                        "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
-                        message, key, key, key
-                    )));
-                }
 
-                let response = this.send_prompt(ScriptMessage::PromptForSelect(info))?;
-                if let Some(value) = handle_response_string(response)? {
-                    this.store_string_with_cases(&key, &value, &cases);
-                    Ok(Some(value))
-                } else {
-                    Ok(None)
-                }
+                    if this.use_default(&key) {
+                        if let Some(ref default) = info.default {
+                            this.store_string_with_cases(&key, default, &cases);
+                            return Ok(Some(default.clone()));
+                        }
+                        if info.optional {
+                            return Ok(None);
+                        }
+                        return Err(LuaError::RuntimeError(format!(
+                            "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
+                            message, key, key, key
+                        )));
+                    }
+
+                    let response = this.send_prompt(ScriptMessage::PromptForSelect(info))?;
+                    if let Some(value) = handle_response_string(response)? {
+                        this.store_string_with_cases(&key, &value, &cases);
+                        Ok(Some(value))
+                    } else {
+                        Ok(None)
+                    }
+                })();
+                this.answered(&asked, &resolved);
+                resolved
             },
         );
 
@@ -1055,70 +1095,76 @@ impl UserData for Context {
         methods.add_method_mut(
             "prompt_list",
             |_, this, (message, key, opts): (String, String, Option<Table>)| -> LuaResult<Option<Vec<String>>> {
-                let mut info = ListPromptInfo::new(&message, Some(&key));
+                let asked = key.clone();
+                let resolved = (|| -> LuaResult<Option<Vec<String>>> {
+                    let mut info = ListPromptInfo::new(&message, Some(&key));
 
-                if let Some(ref opts) = opts {
-                    info.help = get_opt_string(opts, "help")?;
-                    info.placeholder = get_opt_string(opts, "placeholder")?;
-                    info.min_items = get_opt_i64(opts, "min")?.map(|v| v as usize);
-                    info.max_items = get_opt_i64(opts, "max")?.map(|v| v as usize);
-                    info.defaults = get_opt_string_array(opts, "default")?;
-                    reject_group(opts)?;
-                    info.ui = get_opt_ui(opts)?;
-                    if let Some(optional) = get_opt_bool(opts, "optional")? {
-                        info.optional = optional;
+                    if let Some(ref opts) = opts {
+                        info.help = get_opt_string(opts, "help")?;
+                        info.placeholder = get_opt_string(opts, "placeholder")?;
+                        info.min_items = get_opt_i64(opts, "min")?.map(|v| v as usize);
+                        info.max_items = get_opt_i64(opts, "max")?.map(|v| v as usize);
+                        info.defaults = get_opt_string_array(opts, "default")?;
+                        reject_group(opts)?;
+                        info.ui = get_opt_ui(opts)?;
+                        if let Some(optional) = get_opt_bool(opts, "optional")? {
+                            info.optional = optional;
+                        }
                     }
-                }
 
-                let answer_key = get_answer_key(&opts, &key);
-                if let Some(answer) = this.data.get(&answer_key).cloned() {
-                    match answer {
-                        ContextValue::Array(arr) => {
-                            let strings: Vec<String> = arr
-                                .iter()
-                                .filter_map(|v| match v {
-                                    ContextValue::String(s) => Some(s.clone()),
-                                    _ => None,
-                                })
-                                .collect();
-                            if answer_key != key {
-                                this.data.insert(key, ContextValue::Array(arr));
+                    let answer_key = get_answer_key(&opts, &key);
+                    if let Some(answer) = this.data.get(&answer_key).cloned() {
+                        match answer {
+                            ContextValue::Array(arr) => {
+                                let strings: Vec<String> = arr
+                                    .iter()
+                                    .filter_map(|v| match v {
+                                        ContextValue::String(s) => Some(s.clone()),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                if answer_key != key {
+                                    this.data.insert(key, ContextValue::Array(arr));
+                                }
+                                return Ok(Some(strings));
                             }
-                            return Ok(Some(strings));
+                            ContextValue::String(s) => {
+                                let strings: Vec<String> = s.split(',').map(|s| s.trim().to_string()).collect();
+                                let items: Vec<ContextValue> =
+                                    strings.iter().cloned().map(ContextValue::String).collect();
+                                this.data.insert(key, ContextValue::Array(items));
+                                return Ok(Some(strings));
+                            }
+                            _ => {}
                         }
-                        ContextValue::String(s) => {
-                            let strings: Vec<String> = s.split(',').map(|s| s.trim().to_string()).collect();
-                            let items: Vec<ContextValue> = strings.iter().cloned().map(ContextValue::String).collect();
-                            this.data.insert(key, ContextValue::Array(items));
-                            return Ok(Some(strings));
-                        }
-                        _ => {}
                     }
-                }
 
-                if this.use_default(&key) {
-                    if let Some(ref defaults) = info.defaults {
-                        let arr: Vec<ContextValue> = defaults.iter().cloned().map(ContextValue::String).collect();
+                    if this.use_default(&key) {
+                        if let Some(ref defaults) = info.defaults {
+                            let arr: Vec<ContextValue> = defaults.iter().cloned().map(ContextValue::String).collect();
+                            this.data.insert(key, ContextValue::Array(arr));
+                            return Ok(Some(defaults.clone()));
+                        }
+                        if info.optional {
+                            return Ok(None);
+                        }
+                        return Err(LuaError::RuntimeError(format!(
+                            "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
+                            message, key, key, key
+                        )));
+                    }
+
+                    let response = this.send_prompt(ScriptMessage::PromptForList(info))?;
+                    if let Some(value) = handle_response_array(response)? {
+                        let arr: Vec<ContextValue> = value.iter().cloned().map(ContextValue::String).collect();
                         this.data.insert(key, ContextValue::Array(arr));
-                        return Ok(Some(defaults.clone()));
+                        Ok(Some(value))
+                    } else {
+                        Ok(None)
                     }
-                    if info.optional {
-                        return Ok(None);
-                    }
-                    return Err(LuaError::RuntimeError(format!(
-                        "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
-                        message, key, key, key
-                    )));
-                }
-
-                let response = this.send_prompt(ScriptMessage::PromptForList(info))?;
-                if let Some(value) = handle_response_array(response)? {
-                    let arr: Vec<ContextValue> = value.iter().cloned().map(ContextValue::String).collect();
-                    this.data.insert(key, ContextValue::Array(arr));
-                    Ok(Some(value))
-                } else {
-                    Ok(None)
-                }
+                })();
+                this.answered(&asked, &resolved);
+                resolved
             },
         );
 
@@ -1126,45 +1172,50 @@ impl UserData for Context {
         methods.add_method_mut(
             "prompt_editor",
             |_, this, (message, key, opts): (String, String, Option<Table>)| -> LuaResult<Option<String>> {
-                let mut info = EditorPromptInfo::new(&message, Some(&key));
+                let asked = key.clone();
+                let resolved = (|| -> LuaResult<Option<String>> {
+                    let mut info = EditorPromptInfo::new(&message, Some(&key));
 
-                if let Some(ref opts) = opts {
-                    info.default = get_opt_string(opts, "default")?;
-                    info.help = get_opt_string(opts, "help")?;
-                    info.placeholder = get_opt_string(opts, "placeholder")?;
-                    reject_group(opts)?;
-                    info.ui = get_opt_ui(opts)?;
-                }
-
-                let answer_key = get_answer_key(&opts, &key);
-                if let Some(ContextValue::String(v)) = this.data.get(&answer_key).cloned() {
-                    if answer_key != key {
-                        this.data.insert(key, ContextValue::String(v.clone()));
+                    if let Some(ref opts) = opts {
+                        info.default = get_opt_string(opts, "default")?;
+                        info.help = get_opt_string(opts, "help")?;
+                        info.placeholder = get_opt_string(opts, "placeholder")?;
+                        reject_group(opts)?;
+                        info.ui = get_opt_ui(opts)?;
                     }
-                    return Ok(Some(v));
-                }
 
-                if this.use_default(&key) {
-                    if let Some(ref default) = info.default {
-                        this.data.insert(key, ContextValue::String(default.clone()));
-                        return Ok(Some(default.clone()));
+                    let answer_key = get_answer_key(&opts, &key);
+                    if let Some(ContextValue::String(v)) = this.data.get(&answer_key).cloned() {
+                        if answer_key != key {
+                            this.data.insert(key, ContextValue::String(v.clone()));
+                        }
+                        return Ok(Some(v));
                     }
-                    if info.optional {
-                        return Ok(None);
-                    }
-                    return Err(LuaError::RuntimeError(format!(
-                        "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
-                        message, key, key, key
-                    )));
-                }
 
-                let response = this.send_prompt(ScriptMessage::PromptForEditor(info))?;
-                if let Some(value) = handle_response_string(response)? {
-                    this.data.insert(key, ContextValue::String(value.clone()));
-                    Ok(Some(value))
-                } else {
-                    Ok(None)
-                }
+                    if this.use_default(&key) {
+                        if let Some(ref default) = info.default {
+                            this.data.insert(key, ContextValue::String(default.clone()));
+                            return Ok(Some(default.clone()));
+                        }
+                        if info.optional {
+                            return Ok(None);
+                        }
+                        return Err(LuaError::RuntimeError(format!(
+                            "no answer or default for '{}' — answer key `{}` (CLI: -a {}=<value>; MCP: answers.{})",
+                            message, key, key, key
+                        )));
+                    }
+
+                    let response = this.send_prompt(ScriptMessage::PromptForEditor(info))?;
+                    if let Some(value) = handle_response_string(response)? {
+                        this.data.insert(key, ContextValue::String(value.clone()));
+                        Ok(Some(value))
+                    } else {
+                        Ok(None)
+                    }
+                })();
+                this.answered(&asked, &resolved);
+                resolved
             },
         );
 

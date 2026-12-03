@@ -35,6 +35,22 @@ Regeneration support is declared per-archetype in `archetype.yaml`. Archetypes w
 
 ### Generation Manifest
 
+**Built so far: `.archetect/rendered.toml`** (archetect-core `archetype::rendered`). Every completed top-level render
+(the CLI's `render`, MCP's renders) writes it whole into the destination: `schema`, the archetect version, the
+archetype that rendered (`source`, `rev` the resolved commit for a git source, `gitref`, `catalog_path`), `via` the
+catalogs it was reached through, `facts` declared by the manifests on that chain, and `answers.keys`, every key the
+archetype's prompts resolved. `answers.values` holds only the keys a manifest names in `record_answers`, so a secret or
+personal answer never lands in a rendered tree, which is where this differs from the draft below ("all answers"). A
+render that fails writes nothing. It is the record the regeneration design below builds on (checksums, strategies and
+the shadow are not built).
+
+```yaml
+# archetype.yaml
+facts:                       # generic facts this archetype's render makes true; archetect gives them no meaning
+  shape: [serves, durable]
+record_answers: [project_name]   # answers whose values are safe to record
+```
+
 A `.archetect/manifest.yaml` file stored in the generated project. Created or updated on every render. Contains:
 
 ```yaml

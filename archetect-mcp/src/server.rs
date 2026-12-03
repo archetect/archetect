@@ -356,7 +356,7 @@ impl ArchetectMcpServer {
                             .check_requirements()
                             .map_err(|e| format!("Requirements error: {}", e))?;
                         archetype
-                            .render(render_context)
+                            .render_recorded(render_context, None)
                             .map(|_| ())
                             .map_err(|e| format!("Render error: {}", e))?;
                     }
@@ -733,7 +733,7 @@ impl ArchetectMcpServer {
                             .check_requirements()
                             .map_err(|e| format!("Requirements error: {}", e))?;
                         archetype
-                            .render(render_context)
+                            .render_recorded(render_context, None)
                             .map(|_| ())
                             .map_err(|e| format!("Render error: {}", e))?;
                     }

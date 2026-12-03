@@ -1,6 +1,7 @@
 use camino::Utf8PathBuf;
 use linked_hash_map::LinkedHashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub use crate::archetype::archetype_manifest::requirements::RuntimeRequirements;
 use crate::archetype::archetype_manifest::templating::TemplatingConfig;
@@ -27,6 +28,10 @@ pub struct ArchetypeManifest {
     /// Catalog entries (populated from unified Manifest).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     catalog: Option<LinkedHashMap<String, CatalogEntry>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    facts: BTreeMap<String, serde_yaml::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    record_answers: Vec<String>,
 }
 
 impl ArchetypeManifest {
@@ -101,6 +106,16 @@ impl ArchetypeManifest {
         self.frameworks.as_ref().map(|r| r.as_slice()).unwrap_or_default()
     }
 
+    /// The facts a completed render makes true (see [`crate::manifest::Manifest::facts`]).
+    pub fn facts(&self) -> &BTreeMap<String, serde_yaml::Value> {
+        &self.facts
+    }
+
+    /// The answer keys whose values may be recorded (see [`crate::manifest::Manifest::record_answers`]).
+    pub fn record_answers(&self) -> &[String] {
+        &self.record_answers
+    }
+
     pub fn requires(&self) -> &RuntimeRequirements {
         &self.requires
     }
@@ -139,6 +154,8 @@ impl From<Manifest> for ArchetypeManifest {
             requires: m.requires,
             templating: m.templating,
             catalog: m.catalog,
+            facts: m.facts,
+            record_answers: m.record_answers,
         }
     }
 }

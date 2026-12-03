@@ -334,7 +334,7 @@ pub fn render(matches: &ArgMatches, archetect: Archetect, answers: ContextMap) -
         SourceContents::Archetype => {
             let archetype = Archetype::new(archetect, source)?;
             archetype.check_requirements()?;
-            Ok(archetype.render_with_action(render_context, action).map(|_| ())?)
+            Ok(archetype.render_recorded(render_context, action).map(|_| ())?)
         }
         SourceContents::Unknown => Err(SourceError::UnknownSourceContent.into()),
     }
