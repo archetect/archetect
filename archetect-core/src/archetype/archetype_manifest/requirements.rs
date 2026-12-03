@@ -1,8 +1,8 @@
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
-use crate::Archetect;
 use crate::errors::RequirementsError;
+use crate::Archetect;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct RuntimeRequirements {
@@ -100,9 +100,9 @@ fn extract_minimum_version(req: &VersionReq) -> Version {
 
 #[cfg(test)]
 mod tests {
-    use semver::{Version, VersionReq};
-    use crate::errors::RequirementsError;
     use super::check_version;
+    use crate::errors::RequirementsError;
+    use semver::{Version, VersionReq};
 
     fn check(version: &str, requirement: &str) -> Result<(), RequirementsError> {
         let version = Version::parse(version).unwrap();

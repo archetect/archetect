@@ -147,12 +147,7 @@ pub fn to_case_camel_like(convertable_string: &str, camel_options: CamelOptions)
 }
 
 #[inline]
-fn append_on_new_word(
-    mut result: String,
-    first_word: bool,
-    character: char,
-    camel_options: &CamelOptions,
-) -> String {
+fn append_on_new_word(mut result: String, first_word: bool, character: char, camel_options: &CamelOptions) -> String {
     if not_first_word_and_has_seperator(first_word, camel_options.has_seperator) {
         result.push(camel_options.injectable_char);
     }
@@ -172,11 +167,7 @@ fn first_word_or_not_inverted(first_word: bool, inverted: bool) -> bool {
     !inverted || first_word
 }
 
-fn last_char_lower_current_is_upper_or_new_word(
-    new_word: bool,
-    last_char: char,
-    character: char,
-) -> bool {
+fn last_char_lower_current_is_upper_or_new_word(new_word: bool, last_char: char, character: char) -> bool {
     new_word || ((last_char.is_lowercase() && character.is_uppercase()) && (last_char != ' '))
 }
 
@@ -193,11 +184,7 @@ fn is_not_alphanumeric(character: char) -> bool {
 }
 
 #[inline]
-fn requires_seperator(
-    char_with_index: (usize, char),
-    first_character: bool,
-    convertable_string: &str,
-) -> bool {
+fn requires_seperator(char_with_index: (usize, char), first_character: bool, convertable_string: &str) -> bool {
     !first_character
         && char_is_uppercase(char_with_index.1)
         && next_or_previous_char_is_lowercase(convertable_string, char_with_index.0)
@@ -215,12 +202,7 @@ fn snake_like_no_seperator(mut accumlator: String, current_char: &char, case: &s
 }
 
 #[inline]
-fn snake_like_with_seperator(
-    mut accumlator: String,
-    replace_with: &str,
-    current_char: &char,
-    case: &str,
-) -> String {
+fn snake_like_with_seperator(mut accumlator: String, replace_with: &str, current_char: &char, case: &str) -> String {
     if case == "lower" {
         accumlator.push(replace_with.chars().next().unwrap_or('_'));
         accumlator.push(current_char.to_ascii_lowercase());
@@ -307,18 +289,12 @@ fn snake_like_with_seperator_upper() {
 
 #[test]
 fn snake_like_no_seperator_lower() {
-    assert_eq!(
-        snake_like_no_seperator("".to_owned(), &'C', "lower"),
-        "c".to_string()
-    )
+    assert_eq!(snake_like_no_seperator("".to_owned(), &'C', "lower"), "c".to_string())
 }
 
 #[test]
 fn snake_like_no_seperator_upper() {
-    assert_eq!(
-        snake_like_no_seperator("".to_owned(), &'c', "upper"),
-        "C".to_string()
-    )
+    assert_eq!(snake_like_no_seperator("".to_owned(), &'c', "upper"), "C".to_string())
 }
 
 #[test]
@@ -368,37 +344,27 @@ fn test_char_is_seperator_when_not() {
 
 #[test]
 fn test_last_char_lower_current_is_upper_or_new_word_with_new_word() {
-    assert!(
-        last_char_lower_current_is_upper_or_new_word(true, ' ', '-')
-    )
+    assert!(last_char_lower_current_is_upper_or_new_word(true, ' ', '-'))
 }
 
 #[test]
 fn test_last_char_lower_current_is_upper_or_new_word_last_char_space() {
-    assert!(
-        !last_char_lower_current_is_upper_or_new_word(false, ' ', '-')
-    )
+    assert!(!last_char_lower_current_is_upper_or_new_word(false, ' ', '-'))
 }
 
 #[test]
 fn test_last_char_lower_current_is_upper_or_new_word_last_char_lower_current_upper() {
-    assert!(
-        last_char_lower_current_is_upper_or_new_word(false, 'a', 'A')
-    )
+    assert!(last_char_lower_current_is_upper_or_new_word(false, 'a', 'A'))
 }
 
 #[test]
 fn test_last_char_lower_current_is_upper_or_new_word_last_char_upper_current_upper() {
-    assert!(
-        !last_char_lower_current_is_upper_or_new_word(false, 'A', 'A')
-    )
+    assert!(!last_char_lower_current_is_upper_or_new_word(false, 'A', 'A'))
 }
 
 #[test]
 fn test_last_char_lower_current_is_upper_or_new_word_last_char_upper_current_lower() {
-    assert!(
-        !last_char_lower_current_is_upper_or_new_word(false, 'A', 'a')
-    )
+    assert!(!last_char_lower_current_is_upper_or_new_word(false, 'A', 'a'))
 }
 
 #[test]

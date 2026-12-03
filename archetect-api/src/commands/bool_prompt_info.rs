@@ -53,7 +53,7 @@ impl BoolPromptInfo {
     pub fn new<M: Into<String>, K: AsRef<str>>(message: M, key: Option<K>) -> Self {
         BoolPromptInfo {
             message: message.into(),
-            key: key.map(|v|v.as_ref().to_string()),
+            key: key.map(|v| v.as_ref().to_string()),
             default: Default::default(),
             help: Default::default(),
             placeholder: Default::default(),

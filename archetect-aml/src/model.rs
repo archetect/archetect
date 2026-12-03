@@ -109,14 +109,8 @@ impl ResolvedModel {
         let mut outbound: BTreeMap<String, Vec<Interface>> = BTreeMap::new();
         let mut inbound: BTreeMap<String, Vec<Interface>> = BTreeMap::new();
         for iface in &model.interfaces {
-            outbound
-                .entry(iface.from.clone())
-                .or_default()
-                .push(iface.clone());
-            inbound
-                .entry(iface.to.clone())
-                .or_default()
-                .push(iface.clone());
+            outbound.entry(iface.from.clone()).or_default().push(iface.clone());
+            inbound.entry(iface.to.clone()).or_default().push(iface.clone());
         }
 
         ResolvedModel {
@@ -158,17 +152,11 @@ impl ResolvedModel {
     }
 
     pub fn outbound_interfaces(&self, boundary_name: &str) -> &[Interface] {
-        self.outbound
-            .get(boundary_name)
-            .map(|v| v.as_slice())
-            .unwrap_or(&[])
+        self.outbound.get(boundary_name).map(|v| v.as_slice()).unwrap_or(&[])
     }
 
     pub fn inbound_interfaces(&self, boundary_name: &str) -> &[Interface] {
-        self.inbound
-            .get(boundary_name)
-            .map(|v| v.as_slice())
-            .unwrap_or(&[])
+        self.inbound.get(boundary_name).map(|v| v.as_slice()).unwrap_or(&[])
     }
 
     pub fn dependencies(&self, boundary_name: &str) -> Vec<String> {
@@ -235,9 +223,7 @@ impl ResolvedModel {
         boundary
             .owns
             .iter()
-            .filter_map(|ename| {
-                self.inner.entities.get(ename).map(|e| self.expand_entity(e))
-            })
+            .filter_map(|ename| self.inner.entities.get(ename).map(|e| self.expand_entity(e)))
             .collect()
     }
 
@@ -261,10 +247,7 @@ impl ResolvedModel {
                                         field_name: field.name.clone(),
                                         target_entity: target.clone(),
                                         target_boundary: owner.clone(),
-                                        relation: field
-                                            .relation
-                                            .clone()
-                                            .unwrap_or_else(|| "many-to-one".to_string()),
+                                        relation: field.relation.clone().unwrap_or_else(|| "many-to-one".to_string()),
                                     });
                                 }
                             }

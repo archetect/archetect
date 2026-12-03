@@ -35,9 +35,7 @@ pub fn handle_prompt_int(prompt_info: IntPromptInfo, responses: &dyn Responder) 
 
         match result {
             Ok(Some(answer)) => {
-                responses.respond(ClientMessage::Integer(
-                    answer.parse::<i64>().expect("Pre-validated"),
-                ));
+                responses.respond(ClientMessage::Integer(answer.parse::<i64>().expect("Pre-validated")));
                 return;
             }
             Ok(None) => {

@@ -67,14 +67,15 @@ pub fn handle_eval_subcommand(args: &ArgMatches, archetect: &Archetect) -> Resul
         .with_configuration(configuration)
         .with_driver(TerminalScriptIoHandle::default())
         .with_layout(
-            XdgSystemLayout::new()
-                .map_err(|e| ArchetectError::GeneralError(format!("eval: system layout: {e}")))?,
+            XdgSystemLayout::new().map_err(|e| ArchetectError::GeneralError(format!("eval: system layout: {e}")))?,
         )
         .build()?;
 
-    let source = probe.new_source(root.path().to_str().ok_or_else(|| {
-        ArchetectError::GeneralError("eval: non-UTF-8 temp path".to_string())
-    })?)?;
+    let source = probe.new_source(
+        root.path()
+            .to_str()
+            .ok_or_else(|| ArchetectError::GeneralError("eval: non-UTF-8 temp path".to_string()))?,
+    )?;
     let archetype = Archetype::new(probe, source)?;
     let render_context = RenderContext::new(
         camino::Utf8PathBuf::from(dest.to_string_lossy().to_string()),

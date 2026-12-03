@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use linked_hash_map::LinkedHashMap;
-use rcgen::{CertifiedKey, generate_simple_self_signed};
+use rcgen::{generate_simple_self_signed, CertifiedKey};
 use tokio_stream::StreamExt;
 
 use archetect_core::client::{ClientOptions, ClientTlsOptions};
@@ -67,14 +67,10 @@ fn prototype_with_fixture(fixture: &str) -> anyhow::Result<Archetect> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn grpc_tls_handshake_and_stream_open() {
     let tmp = tempfile::tempdir().expect("tempdir");
-    let (cert_path, key_path) =
-        write_self_signed(tmp.path(), "localhost").expect("generate self-signed cert");
+    let (cert_path, key_path) = write_self_signed(tmp.path(), "localhost").expect("generate self-signed cert");
 
     let prototype = prototype_with_fixture("grpc_basic").expect("prototype");
-    let core = ArchetectServiceCore::builder(prototype)
-        .build()
-        .await
-        .expect("core");
+    let core = ArchetectServiceCore::builder(prototype).build().await.expect("core");
 
     let server = ArchetectServer::builder(core)
         .with_host("127.0.0.1".to_string())
@@ -123,18 +119,13 @@ async fn grpc_tls_handshake_and_stream_open() {
     // through the TLS handshake will hold the stream open awaiting an
     // Initialize frame. A server that rejected the TLS handshake would
     // have already errored above.
-    let (_tx, client_rx) = tokio::sync::mpsc::channel::<
-        archetect_core::proto::grpc::ClientMessage,
-    >(1);
+    let (_tx, client_rx) = tokio::sync::mpsc::channel::<archetect_core::proto::grpc::ClientMessage>(1);
     let stream = tokio_stream::wrappers::ReceiverStream::new(client_rx);
-    let mut response_stream = tokio::time::timeout(
-        Duration::from_secs(5),
-        client.streaming_api(stream),
-    )
-    .await
-    .expect("streaming_api() did not return within 5s")
-    .expect("streaming_api returned an error")
-    .into_inner();
+    let mut response_stream = tokio::time::timeout(Duration::from_secs(5), client.streaming_api(stream))
+        .await
+        .expect("streaming_api() did not return within 5s")
+        .expect("streaming_api returned an error")
+        .into_inner();
 
     // Pull once with a short timeout. We expect nothing (no Initialize sent),
     // so a clean timeout is the signal the stream is healthy. If the server
@@ -146,10 +137,7 @@ async fn grpc_tls_handshake_and_stream_open() {
             // Server surfaced something unexpected (e.g. a LogError); that's
             // informational, not a TLS failure. Print for diagnostics but
             // accept it as proof the stream is alive.
-            eprintln!(
-                "TLS stream open; received unsolicited ScriptMessage: {:?}",
-                sm.message
-            );
+            eprintln!("TLS stream open; received unsolicited ScriptMessage: {:?}", sm.message);
         }
         Ok(Some(Err(status))) => panic!("stream errored post-handshake: {:?}", status),
         Ok(None) => panic!("stream closed immediately after TLS handshake"),
@@ -170,14 +158,10 @@ async fn grpc_tls_handshake_and_stream_open() {
 #[tokio::test]
 async fn grpc_plaintext_client_rejected_by_tls_server() {
     let tmp = tempfile::tempdir().expect("tempdir");
-    let (cert_path, key_path) =
-        write_self_signed(tmp.path(), "localhost").expect("generate self-signed cert");
+    let (cert_path, key_path) = write_self_signed(tmp.path(), "localhost").expect("generate self-signed cert");
 
     let prototype = prototype_with_fixture("grpc_basic").expect("prototype");
-    let core = ArchetectServiceCore::builder(prototype)
-        .build()
-        .await
-        .expect("core");
+    let core = ArchetectServiceCore::builder(prototype).build().await.expect("core");
 
     let server = ArchetectServer::builder(core)
         .with_host("127.0.0.1".to_string())
@@ -235,9 +219,7 @@ async fn grpc_plaintext_client_rejected_by_tls_server() {
 /// The same TLS-config builder the production client uses — duplicated here
 /// instead of re-exporting from the library (it's a crate-private detail)
 /// so this test exercises the same behavior without opening a public seam.
-fn build_test_client_tls(
-    tls: &ClientTlsOptions,
-) -> anyhow::Result<tonic::transport::ClientTlsConfig> {
+fn build_test_client_tls(tls: &ClientTlsOptions) -> anyhow::Result<tonic::transport::ClientTlsConfig> {
     use tonic::transport::{Certificate, ClientTlsConfig, Identity};
 
     let mut config = ClientTlsConfig::new().with_enabled_roots();

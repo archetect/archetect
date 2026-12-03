@@ -5,17 +5,12 @@ use clap::parser::ValueSource;
 use clap::ArgMatches;
 
 use archetect_core::client::{ClientOptions, ClientTlsOptions};
-use archetect_core::configuration::{
-    ConfigurationClientSection, ConfigurationClientTlsSection,
-};
+use archetect_core::configuration::{ConfigurationClientSection, ConfigurationClientTlsSection};
 use archetect_core::errors::ArchetectError;
 
 /// Resolve the target endpoint: CLI positional wins, then `client.endpoint`
 /// in config, then error.
-pub fn resolve_endpoint(
-    args: &ArgMatches,
-    cfg: Option<&ConfigurationClientSection>,
-) -> Result<String, ArchetectError> {
+pub fn resolve_endpoint(args: &ArgMatches, cfg: Option<&ConfigurationClientSection>) -> Result<String, ArchetectError> {
     if let Some(endpoint) = args.get_one::<String>("endpoint") {
         return Ok(endpoint.clone());
     }
@@ -31,10 +26,7 @@ pub fn resolve_endpoint(
 /// Build a `ClientOptions` by layering CLI flags over config values over
 /// library defaults. `value_source` lets us tell user-provided CLI values
 /// apart from clap's default fill-in.
-pub fn resolve_client_options(
-    args: &ArgMatches,
-    cfg: Option<&ConfigurationClientSection>,
-) -> ClientOptions {
+pub fn resolve_client_options(args: &ArgMatches, cfg: Option<&ConfigurationClientSection>) -> ClientOptions {
     let mut options = ClientOptions::default();
 
     // Connect section
@@ -96,18 +88,11 @@ fn cli_explicit(args: &ArgMatches, id: &str) -> bool {
 
 /// TLS is enabled when EITHER a CLI --tls (or any --tls-* flag) is supplied
 /// OR the config has a `client.tls` section present (even empty).
-fn resolve_client_tls(
-    args: &ArgMatches,
-    cfg: Option<&ConfigurationClientSection>,
-) -> Option<ClientTlsOptions> {
+fn resolve_client_tls(args: &ArgMatches, cfg: Option<&ConfigurationClientSection>) -> Option<ClientTlsOptions> {
     let cli_explicit_flag = args.get_flag("tls");
     let cli_ca = args.get_one::<String>("tls-ca").map(PathBuf::from);
-    let cli_cert = args
-        .get_one::<String>("tls-client-cert")
-        .map(PathBuf::from);
-    let cli_key = args
-        .get_one::<String>("tls-client-key")
-        .map(PathBuf::from);
+    let cli_cert = args.get_one::<String>("tls-client-cert").map(PathBuf::from);
+    let cli_key = args.get_one::<String>("tls-client-key").map(PathBuf::from);
     let cli_domain = args.get_one::<String>("tls-domain").cloned();
 
     let cfg_tls: Option<&ConfigurationClientTlsSection> = cfg.and_then(|c| c.tls());

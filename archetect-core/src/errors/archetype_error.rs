@@ -24,10 +24,7 @@ pub enum ArchetypeError {
         source: serde_yaml::Error,
     },
     #[error("Error creating directory `{path}`: {source}")]
-    DirectoryError{
-        path: Utf8PathBuf,
-        source: std::io::Error,
-    },
+    DirectoryError { path: Utf8PathBuf, source: std::io::Error },
     #[error(transparent)]
     SourceError(#[from] SourceError),
     #[error("Operation was interrupted")]

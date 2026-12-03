@@ -20,11 +20,11 @@ use linked_hash_map::LinkedHashMap;
 
 use archetect_api::ContextValue;
 
-use crate::Archetect;
 use crate::archetype::render_context::RenderContext;
 use crate::client::{ClientOptions, ClientTlsOptions};
 use crate::errors::ArchetectError;
 use crate::manifest::{CatalogEntry, CatalogEntryServer, Manifest};
+use crate::Archetect;
 
 /// Resolve a slash-separated path to an entry within a catalog.
 ///
@@ -33,10 +33,7 @@ use crate::manifest::{CatalogEntry, CatalogEntryServer, Manifest};
 /// that specifically want in-memory lookup (e.g., tests). Most dispatch
 /// callers want [`walk_path`] below, which resolves sources as it
 /// descends.
-pub fn resolve_path<'a>(
-    catalog: &'a LinkedHashMap<String, CatalogEntry>,
-    path: &str,
-) -> Option<&'a CatalogEntry> {
+pub fn resolve_path<'a>(catalog: &'a LinkedHashMap<String, CatalogEntry>, path: &str) -> Option<&'a CatalogEntry> {
     let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     if segments.is_empty() {
         return None;
@@ -249,10 +246,7 @@ pub fn render_remote(
 /// Layer per-entry TLS settings (if any) over the top-level `client.tls`
 /// section (if any). Entry-level fields win per field; absent fields fall
 /// back to the top-level config or to library defaults.
-fn build_client_options_for_entry(
-    archetect: &Archetect,
-    server: &CatalogEntryServer,
-) -> ClientOptions {
+fn build_client_options_for_entry(archetect: &Archetect, server: &CatalogEntryServer) -> ClientOptions {
     let mut options = ClientOptions::default();
 
     // Start with any top-level client config (timeouts, keepalive, default TLS).
@@ -331,11 +325,10 @@ pub fn render_leaf(
     path: &str,
     mut render_context: RenderContext,
 ) -> Result<ContextValue, ArchetectError> {
-    let source = entry.source.as_ref().ok_or_else(|| {
-        ArchetectError::GeneralError(format!(
-            "Catalog entry '{}' has no source", path
-        ))
-    })?;
+    let source = entry
+        .source
+        .as_ref()
+        .ok_or_else(|| ArchetectError::GeneralError(format!("Catalog entry '{}' has no source", path)))?;
 
     // Apply pre-configured answers from the catalog entry
     if let Some(ref answers) = entry.answers {
@@ -449,12 +442,8 @@ pub fn present_entries(
                 render_leaf(archetect, &item.entry, &item.name, render_context.clone())
             }
         }
-        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
-            Ok(ContextValue::Nil)
-        }
-        Err(err) => {
-            Err(ArchetectError::GeneralError(err.to_string()))
-        }
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => Ok(ContextValue::Nil),
+        Err(err) => Err(ArchetectError::GeneralError(err.to_string())),
     }
 }
 
@@ -500,8 +489,8 @@ impl Display for EntryItem {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use indoc::indoc;
     use crate::manifest::Manifest;
+    use indoc::indoc;
 
     fn test_catalog() -> LinkedHashMap<String, CatalogEntry> {
         let yaml = indoc! {r#"
@@ -612,13 +601,9 @@ mod tests {
         let catalog = federated_catalog();
         let archetect = dummy_archetect();
 
-        let target = walk_path(&archetect, &catalog, "acme/services/grpc")
-            .expect("remote target should resolve");
+        let target = walk_path(&archetect, &catalog, "acme/services/grpc").expect("remote target should resolve");
         match target {
-            PathTarget::Remote {
-                server,
-                remote_path,
-            } => {
+            PathTarget::Remote { server, remote_path } => {
                 assert_eq!(server.endpoint, "http://archetect.acme.corp:8080");
                 assert_eq!(remote_path, "services/grpc");
             }
@@ -680,13 +665,19 @@ mod tests {
             PathTarget::Leaf(entry) => {
                 assert_eq!(entry.source.as_deref(), Some(with_script.as_str()));
             }
-            other => panic!("archetype with components must be a Leaf, got {}", other_discriminant(&other)),
+            other => panic!(
+                "archetype with components must be a Leaf, got {}",
+                other_discriminant(&other)
+            ),
         }
         match walk_path(&archetect, &catalog, "menu").expect("menu resolves") {
             PathTarget::Group(entries) => {
                 assert!(entries.contains_key("child"));
             }
-            other => panic!("script-less catalog must be a Group, got {}", other_discriminant(&other)),
+            other => panic!(
+                "script-less catalog must be a Group, got {}",
+                other_discriminant(&other)
+            ),
         }
     }
 

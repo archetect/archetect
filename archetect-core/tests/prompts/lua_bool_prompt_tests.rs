@@ -8,9 +8,7 @@ use crate::test_utils::TestHarnessBuilder;
 #[test]
 #[named]
 fn test_lua_bool_prompt() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_bool_prompt();
     assert_eq!(prompt_info.message(), "Enable logging:");
@@ -30,9 +28,7 @@ fn test_lua_bool_prompt() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_bool_prompt_with_default() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_bool_prompt();
     assert_eq!(prompt_info.message(), "Verbose:");
@@ -51,9 +47,7 @@ fn test_lua_bool_prompt_with_default() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_bool_prompt_non_optional() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let _ = harness.expect_bool_prompt();
     harness.respond_none();

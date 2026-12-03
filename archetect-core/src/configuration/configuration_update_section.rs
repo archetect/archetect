@@ -109,7 +109,7 @@ impl Default for ConfigurationUpdateSection {
     fn default() -> Self {
         ConfigurationUpdateSection {
             force: Default::default(),
-            interval: 86_400,             // 1 day
+            interval: 86_400, // 1 day
             retention: default_retention(),
             refresh_interval: default_refresh_interval(),
             strategy: Default::default(),
@@ -154,7 +154,11 @@ mod tests {
         // would starve every CLI run of freshness. Any spelling of it in YAML must not land.
         let s: ConfigurationUpdateSection =
             serde_yaml::from_str("interval: 60\nstrategy: eager\n").expect("unknown keys ignored");
-        assert_eq!(s.strategy(), UpdateStrategy::Lazy, "strategy is process-owned, not config");
+        assert_eq!(
+            s.strategy(),
+            UpdateStrategy::Lazy,
+            "strategy is process-owned, not config"
+        );
         assert_eq!(s.interval().num_seconds(), 60);
     }
 
@@ -165,11 +169,9 @@ mod tests {
 
         // `interval` is the section's one required key (figment's defaults supply it in practice);
         // `refresh_interval` must default when absent and parse when present.
-        let s: ConfigurationUpdateSection =
-            serde_yaml::from_str("interval: 86400\n").unwrap();
+        let s: ConfigurationUpdateSection = serde_yaml::from_str("interval: 86400\n").unwrap();
         assert_eq!(s.refresh_interval().num_seconds(), 300, "defaults when absent");
-        let s: ConfigurationUpdateSection =
-            serde_yaml::from_str("interval: 86400\nrefresh_interval: 30\n").unwrap();
+        let s: ConfigurationUpdateSection = serde_yaml::from_str("interval: 86400\nrefresh_interval: 30\n").unwrap();
         assert_eq!(s.refresh_interval().num_seconds(), 30);
         assert_eq!(s.interval().num_seconds(), 86_400, "lazy TTL keeps its own value");
     }

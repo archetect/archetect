@@ -4,9 +4,7 @@ use crate::test_utils::TestHarnessBuilder;
 
 #[test]
 fn test_model_builder_api() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .headless()
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).headless().build()?;
 
     // Verify the log output from the archetype
     assert_eq!(harness.expect_log_info(), "org=test-org");

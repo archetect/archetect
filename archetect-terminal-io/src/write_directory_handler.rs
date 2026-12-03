@@ -1,11 +1,10 @@
 use std::fs;
 
-
 use camino::Utf8PathBuf;
 use log::debug;
 
-use archetect_api::{ClientMessage, WriteDirectoryInfo};
 use crate::responder::Responder;
+use archetect_api::{ClientMessage, WriteDirectoryInfo};
 
 pub fn handle_write_directory(write_info: WriteDirectoryInfo, responses: &dyn Responder) {
     let path = Utf8PathBuf::from(&write_info.path);

@@ -91,7 +91,12 @@ impl Tokenizer {
                                 return Err(TemplateCompileError::EmptyExpression { line: start_line });
                             }
                             let (expr, filters) = parse_expression(raw, start_line)?;
-                            tokens.push(Token::Expression { expr, filters, trim_left, trim_right });
+                            tokens.push(Token::Expression {
+                                expr,
+                                filters,
+                                trim_left,
+                                trim_right,
+                            });
                             pos = content_end + 2;
                         }
                         None => {
@@ -159,7 +164,9 @@ impl Tokenizer {
                                     if brace_pos + 1 < len && bytes[brace_pos + 1] == b'%' {
                                         let inner_start = brace_pos + 2;
                                         let mut inner_line = line;
-                                        if let Some(inner_end) = find_closing(template, inner_start, "%}", &mut inner_line) {
+                                        if let Some(inner_end) =
+                                            find_closing(template, inner_start, "%}", &mut inner_line)
+                                        {
                                             let inner_trimmed = template[inner_start..inner_end]
                                                 .trim()
                                                 .trim_start_matches('-')
@@ -169,8 +176,7 @@ impl Tokenizer {
                                                 // Capture everything between {% raw %} close and {% endraw %} open
                                                 let raw_content = &template[raw_body_start..brace_pos];
                                                 // Count newlines across the entire raw span (content + endraw tag body)
-                                                line += raw_content.matches('\n').count()
-                                                    + (inner_line - line);
+                                                line += raw_content.matches('\n').count() + (inner_line - line);
                                                 if !raw_content.is_empty() {
                                                     tokens.push(Token::Text(raw_content.to_string()));
                                                 }
@@ -303,7 +309,7 @@ fn find_closing(template: &str, start: usize, delimiter: &str, line: &mut usize)
         // Lua comments: -- (line) or --[[ (block)
         if b == b'-' && pos + 1 < len && bytes[pos + 1] == b'-' {
             pos += 2; // skip --
-            // Block comment: --[[...]] or --[=[...]=]
+                      // Block comment: --[[...]] or --[=[...]=]
             if pos < len && bytes[pos] == b'[' {
                 if let Some(level) = long_bracket_level(bytes, pos) {
                     pos = skip_long_string(bytes, pos, level, line);
@@ -605,52 +611,67 @@ mod tests {
     #[test]
     fn test_single_expression() {
         let tokens = Tokenizer::tokenize("Hello {{ name }}!").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("Hello ".to_string()),
-            Token::Expression {
-                expr: "name".to_string(),
-                filters: vec![],
-                trim_left: false,
-                trim_right: false,
-            },
-            Token::Text("!".to_string()),
-        ]);
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Text("Hello ".to_string()),
+                Token::Expression {
+                    expr: "name".to_string(),
+                    filters: vec![],
+                    trim_left: false,
+                    trim_right: false,
+                },
+                Token::Text("!".to_string()),
+            ]
+        );
     }
 
     #[test]
     fn test_expression_with_filter() {
         let tokens = Tokenizer::tokenize("{{ name | snake_case }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
-                filters: vec![Filter { name: "snake_case".to_string(), args: vec![] }],
+                filters: vec![Filter {
+                    name: "snake_case".to_string(),
+                    args: vec![]
+                }],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_chain() {
         let tokens = Tokenizer::tokenize("{{ name | snake_case | upper }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
                 filters: vec![
-                    Filter { name: "snake_case".to_string(), args: vec![] },
-                    Filter { name: "upper".to_string(), args: vec![] },
+                    Filter {
+                        name: "snake_case".to_string(),
+                        args: vec![]
+                    },
+                    Filter {
+                        name: "upper".to_string(),
+                        args: vec![]
+                    },
                 ],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_with_single_arg() {
         let tokens = Tokenizer::tokenize("{{ name | truncate(40) }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
                 filters: vec![Filter {
                     name: "truncate".to_string(),
@@ -658,15 +679,16 @@ mod tests {
                 }],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_with_multiple_args() {
         let tokens = Tokenizer::tokenize(r#"{{ name | replace("a", "b") }}"#).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
                 filters: vec![Filter {
                     name: "replace".to_string(),
@@ -674,16 +696,17 @@ mod tests {
                 }],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_with_nested_paren_arg() {
         // Inner f(g(y)) is one argument as far as the outer filter is concerned.
         let tokens = Tokenizer::tokenize("{{ x | f(g(y)) }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "x".to_string(),
                 filters: vec![Filter {
                     name: "f".to_string(),
@@ -691,16 +714,17 @@ mod tests {
                 }],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_with_string_containing_comma() {
         // Comma inside a string literal must NOT split the args.
         let tokens = Tokenizer::tokenize(r#"{{ items | join(", ") }}"#).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "items".to_string(),
                 filters: vec![Filter {
                     name: "join".to_string(),
@@ -708,16 +732,17 @@ mod tests {
                 }],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_with_zero_arg_parens() {
         // Explicit `()` is allowed and is equivalent to a bare filter name.
         let tokens = Tokenizer::tokenize("{{ name | upper_case() }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
                 filters: vec![Filter {
                     name: "upper_case".to_string(),
@@ -725,43 +750,44 @@ mod tests {
                 }],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_chain_mixed_args() {
         // {{ name | truncate(10) | upper_case }}
         let tokens = Tokenizer::tokenize("{{ name | truncate(10) | upper_case }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
                 filters: vec![
-                    Filter { name: "truncate".to_string(), args: vec!["10".to_string()] },
-                    Filter { name: "upper_case".to_string(), args: vec![] },
+                    Filter {
+                        name: "truncate".to_string(),
+                        args: vec!["10".to_string()]
+                    },
+                    Filter {
+                        name: "upper_case".to_string(),
+                        args: vec![]
+                    },
                 ],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_filter_invalid_name_rejected() {
         let result = Tokenizer::tokenize("{{ name | 123bad }}");
-        assert!(matches!(
-            result,
-            Err(TemplateCompileError::InvalidFilter { .. })
-        ));
+        assert!(matches!(result, Err(TemplateCompileError::InvalidFilter { .. })));
     }
 
     #[test]
     fn test_filter_trailing_chars_after_args_rejected() {
         let result = Tokenizer::tokenize("{{ name | truncate(40)oops }}");
-        assert!(matches!(
-            result,
-            Err(TemplateCompileError::InvalidFilter { .. })
-        ));
+        assert!(matches!(result, Err(TemplateCompileError::InvalidFilter { .. })));
     }
 
     #[test]
@@ -785,7 +811,10 @@ mod tests {
 
     #[test]
     fn test_split_filter_args_respects_nested_parens() {
-        assert_eq!(split_filter_args("f(a, b), c"), vec!["f(a, b)".to_string(), "c".to_string()]);
+        assert_eq!(
+            split_filter_args("f(a, b), c"),
+            vec!["f(a, b)".to_string(), "c".to_string()]
+        );
     }
 
     #[test]
@@ -799,61 +828,68 @@ mod tests {
     #[test]
     fn test_dotted_expression() {
         let tokens = Tokenizer::tokenize("{{ entity.name.pascal }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "entity.name.pascal".to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_logic_block() {
         let tokens = Tokenizer::tokenize("{% for i, x in ipairs(t) do %}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Logic {
+        assert_eq!(
+            tokens,
+            vec![Token::Logic {
                 code: "for i, x in ipairs(t) do".to_string(),
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_comment() {
         let tokens = Tokenizer::tokenize("before{# comment #}after").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("before".to_string()),
-            Token::Comment,
-            Token::Text("after".to_string()),
-        ]);
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Text("before".to_string()),
+                Token::Comment,
+                Token::Text("after".to_string()),
+            ]
+        );
     }
 
     #[test]
     fn test_whitespace_trim_markers() {
         let tokens = Tokenizer::tokenize("{{- name -}}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "name".to_string(),
                 filters: vec![],
                 trim_left: true,
                 trim_right: true,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_logic_trim_markers() {
         let tokens = Tokenizer::tokenize("{%- end -%}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Logic {
+        assert_eq!(
+            tokens,
+            vec![Token::Logic {
                 code: "end".to_string(),
                 trim_left: true,
                 trim_right: true,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
@@ -873,30 +909,42 @@ mod tests {
     fn test_unterminated_expression() {
         let result = Tokenizer::tokenize("Hello {{ name");
         assert!(result.is_err());
-        assert!(matches!(result.unwrap_err(), TemplateCompileError::UnterminatedExpression { line: 1 }));
+        assert!(matches!(
+            result.unwrap_err(),
+            TemplateCompileError::UnterminatedExpression { line: 1 }
+        ));
     }
 
     #[test]
     fn test_unterminated_logic() {
         let result = Tokenizer::tokenize("{% for x in");
         assert!(result.is_err());
-        assert!(matches!(result.unwrap_err(), TemplateCompileError::UnterminatedLogic { line: 1 }));
+        assert!(matches!(
+            result.unwrap_err(),
+            TemplateCompileError::UnterminatedLogic { line: 1 }
+        ));
     }
 
     #[test]
     fn test_empty_expression() {
         let result = Tokenizer::tokenize("{{ }}");
         assert!(result.is_err());
-        assert!(matches!(result.unwrap_err(), TemplateCompileError::EmptyExpression { .. }));
+        assert!(matches!(
+            result.unwrap_err(),
+            TemplateCompileError::EmptyExpression { .. }
+        ));
     }
 
     #[test]
     fn test_lone_brace_is_text() {
         let tokens = Tokenizer::tokenize("{ not a delimiter }").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("{".to_string()),
-            Token::Text(" not a delimiter }".to_string()),
-        ]);
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Text("{".to_string()),
+                Token::Text(" not a delimiter }".to_string()),
+            ]
+        );
     }
 
     #[test]
@@ -909,14 +957,15 @@ mod tests {
 
     #[test]
     fn test_raw_block_passes_through_expression_syntax() {
-        let tokens = Tokenizer::tokenize(
-            "before{% raw %}{{ var }} and {% if x %}{% endraw %}after"
-        ).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("before".to_string()),
-            Token::Text("{{ var }} and {% if x %}".to_string()),
-            Token::Text("after".to_string()),
-        ]);
+        let tokens = Tokenizer::tokenize("before{% raw %}{{ var }} and {% if x %}{% endraw %}after").unwrap();
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Text("before".to_string()),
+                Token::Text("{{ var }} and {% if x %}".to_string()),
+                Token::Text("after".to_string()),
+            ]
+        );
     }
 
     #[test]
@@ -927,51 +976,41 @@ mod tests {
 
     #[test]
     fn test_raw_block_with_comments() {
-        let tokens = Tokenizer::tokenize(
-            "{% raw %}{# comment #} and {{ expr }}{% endraw %}"
-        ).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("{# comment #} and {{ expr }}".to_string()),
-        ]);
+        let tokens = Tokenizer::tokenize("{% raw %}{# comment #} and {{ expr }}{% endraw %}").unwrap();
+        assert_eq!(tokens, vec![Token::Text("{# comment #} and {{ expr }}".to_string()),]);
     }
 
     #[test]
     fn test_raw_block_unterminated() {
         let result = Tokenizer::tokenize("{% raw %}missing endraw");
-        assert!(matches!(
-            result,
-            Err(TemplateCompileError::UnterminatedRaw { line: 1 })
-        ));
+        assert!(matches!(result, Err(TemplateCompileError::UnterminatedRaw { line: 1 })));
     }
 
     #[test]
     fn test_raw_block_with_github_actions_syntax() {
         let template = "release_type: {% raw %}${{ github.event.inputs.release_type }}{% endraw %}";
         let tokens = Tokenizer::tokenize(template).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("release_type: ".to_string()),
-            Token::Text("${{ github.event.inputs.release_type }}".to_string()),
-        ]);
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Text("release_type: ".to_string()),
+                Token::Text("${{ github.event.inputs.release_type }}".to_string()),
+            ]
+        );
     }
 
     #[test]
     fn test_raw_block_preserves_multiline() {
         let template = "{% raw %}\nline one\nline two\n{% endraw %}";
         let tokens = Tokenizer::tokenize(template).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Text("\nline one\nline two\n".to_string()),
-        ]);
+        assert_eq!(tokens, vec![Token::Text("\nline one\nline two\n".to_string()),]);
     }
 
     #[test]
     fn test_raw_block_with_trim_markers() {
-        let tokens = Tokenizer::tokenize(
-            "{%- raw %}content{%- endraw -%}"
-        ).unwrap();
+        let tokens = Tokenizer::tokenize("{%- raw %}content{%- endraw -%}").unwrap();
         // Raw content is emitted as Token::Text
-        assert_eq!(tokens, vec![
-            Token::Text("content".to_string()),
-        ]);
+        assert_eq!(tokens, vec![Token::Text("content".to_string()),]);
     }
 
     // ---------- Lua-string awareness in tag bodies ----------
@@ -980,120 +1019,129 @@ mod tests {
     fn test_double_quoted_string_hides_closing_braces() {
         // The `}}` inside the Lua string should not close the expression tag
         let tokens = Tokenizer::tokenize(r#"{{ "}}" }}"#).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: r#""}}""#.to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_single_quoted_string_hides_closing_braces() {
         let tokens = Tokenizer::tokenize("{{ '}}' }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
-                expr: "'}}'" .to_string(),
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
+                expr: "'}}'".to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_escaped_quote_in_string() {
         // Escaped quotes shouldn't end the string prematurely
         let tokens = Tokenizer::tokenize(r#"{{ "hello \"}}\" world" }}"#).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: r#""hello \"}}\" world""#.to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_long_string_hides_closing_braces() {
         let tokens = Tokenizer::tokenize("{{ [[ }} ]] }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "[[ }} ]]".to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_leveled_long_string_hides_closing_braces() {
         let tokens = Tokenizer::tokenize("{{ [=[ }} ]=] }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "[=[ }} ]=]".to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_line_comment_hides_closing_braces() {
         // Lua line comment inside expression body hides `}}`
         let tokens = Tokenizer::tokenize("{{ 1 + 1 -- }}\n}}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "1 + 1 -- }}".to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_block_comment_hides_closing_braces() {
         let tokens = Tokenizer::tokenize("{{ 1 --[[ }} ]] }}").unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: "1 --[[ }} ]]".to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_stmt_tag_string_hides_closing() {
         // Same awareness applies to {% %} tags: `%}` inside a string shouldn't close
         let tokens = Tokenizer::tokenize(r#"{% local x = "%}" %}"#).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Logic {
+        assert_eq!(
+            tokens,
+            vec![Token::Logic {
                 code: r#"local x = "%}""#.to_string(),
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 
     #[test]
     fn test_full_expression_with_string_literal_template() {
         // The motivating use case: {{ "{{ var }}" }} should produce {{ var }}
         let tokens = Tokenizer::tokenize(r#"{{ "{{ var }}" }}"#).unwrap();
-        assert_eq!(tokens, vec![
-            Token::Expression {
+        assert_eq!(
+            tokens,
+            vec![Token::Expression {
                 expr: r#""{{ var }}""#.to_string(),
                 filters: vec![],
                 trim_left: false,
                 trim_right: false,
-            },
-        ]);
+            },]
+        );
     }
 }

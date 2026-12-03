@@ -33,7 +33,11 @@ impl Source {
         // Primary locals resolution happens in SourceType::create. This block
         // is a safety net for SourceTypes created before locals was enabled
         // (or for cached RemoteGit entries that later got a local checkout).
-        if let SourceType::RemoteGit { directory_name: Some(name), .. } = &self.source_type {
+        if let SourceType::RemoteGit {
+            directory_name: Some(name),
+            ..
+        } = &self.source_type
+        {
             if let Some(dir) = try_resolve_local(&self.archetect, name) {
                 warn!("Using local: {}", dir);
                 return Ok(dir);
@@ -195,7 +199,12 @@ impl SourceType {
             let url = url_parts[0].to_string();
             let (tree_dir, lease) = resolve_git_source(archetect, &url, gitref.as_deref(), false)?;
             return Ok((
-                SourceType::RemoteGit { url, tree_dir, directory_name, gitref },
+                SourceType::RemoteGit {
+                    url,
+                    tree_dir,
+                    directory_name,
+                    gitref,
+                },
                 Some(lease),
             ));
         };
@@ -216,7 +225,12 @@ impl SourceType {
                 let source_url = url_parts[0].to_string();
                 let (tree_dir, lease) = resolve_git_source(archetect, &source_url, gitref.as_deref(), false)?;
                 return Ok((
-                    SourceType::RemoteGit { url: source_url, tree_dir, directory_name, gitref },
+                    SourceType::RemoteGit {
+                        url: source_url,
+                        tree_dir,
+                        directory_name,
+                        gitref,
+                    },
                     Some(lease),
                 ));
             }
@@ -342,7 +356,6 @@ fn resolve_git_source_with(
 
     Ok((resolved.tree_dir, resolved.lease))
 }
-
 
 /// The git cache's [`MirrorSource`](archetect_git_cache::MirrorSource) for this configuration:
 /// an [`HttpBundleMirror`](crate::bundle_mirror::HttpBundleMirror) when `cache.bundle_mirror` is

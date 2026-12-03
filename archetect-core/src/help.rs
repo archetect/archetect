@@ -45,21 +45,13 @@ fn split_note(s: &str) -> (String, Option<String>) {
     };
     let mut it = head.trim().splitn(2, char::is_whitespace);
     let ty = it.next().unwrap_or("").to_string();
-    let trailing = it
-        .next()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map(String::from);
+    let trailing = it.next().map(str::trim).filter(|t| !t.is_empty()).map(String::from);
     (ty, hash_note.or(trailing))
 }
 
 /// Collapse accumulated `---` prose lines into one summary line.
 fn collapse(prose: &[String]) -> String {
-    prose
-        .join(" ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    prose.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Parse one `---@meta` LuaCATS stub into help entries.
@@ -194,10 +186,7 @@ pub fn parse_stub(src: &str) -> Vec<HelpEntry> {
 
 /// Every entry from the embedded core stubs, sorted by name.
 pub fn core_entries() -> Vec<HelpEntry> {
-    let mut out: Vec<HelpEntry> = CORE_STUBS
-        .iter()
-        .flat_map(|(_, src)| parse_stub(src))
-        .collect();
+    let mut out: Vec<HelpEntry> = CORE_STUBS.iter().flat_map(|(_, src)| parse_stub(src)).collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out.dedup_by(|a, b| a.name == b.name);
     out
@@ -268,11 +257,7 @@ local CreateRepoResult = {}
     #[test]
     fn the_real_stubs_cover_the_authoring_surface() {
         let all = core_entries();
-        assert!(
-            all.len() > 40,
-            "expected a substantial surface, got {}",
-            all.len()
-        );
+        assert!(all.len() > 40, "expected a substantial surface, got {}", all.len());
         for needle in ["prompt_text", "prompt_select", "catalog.render", "shell.run"] {
             assert!(
                 all.iter().any(|e| e.name.contains(needle)),

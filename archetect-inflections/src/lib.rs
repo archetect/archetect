@@ -1,10 +1,4 @@
-#![deny(
-    warnings,
-    unused_variables,
-    missing_docs,
-    unsafe_code,
-    unused_extern_crates
-)]
+#![deny(warnings, unused_variables, missing_docs, unsafe_code, unused_extern_crates)]
 #![cfg_attr(feature = "unstable", feature(test))]
 
 //! Adds String based inflections for Rust. Snake, kebab, train, camel,

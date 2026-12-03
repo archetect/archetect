@@ -1,10 +1,10 @@
+use super::CHECK_ERROR;
+use super::CHECK_PASS;
+use super::CHECK_PREFIX;
+use crate::errors::ArchetectError;
 use std::path::Path;
 use winreg::enums::HKEY_LOCAL_MACHINE;
 use winreg::RegKey;
-use crate::errors::ArchetectError;
-use super::CHECK_PASS;
-use super::CHECK_ERROR;
-use super::CHECK_PREFIX;
 
 pub fn perform_checks() -> Result<(), ArchetectError> {
     check_git_long_path_names()?;
@@ -36,7 +36,10 @@ pub fn check_git_long_path_names() -> Result<(), ArchetectError> {
 pub fn check_registry_long_path_names() -> Result<(), ArchetectError> {
     println!("\n{CHECK_PREFIX} Checking Windows Long Paths Support");
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let fs_path = Path::new("SYSTEM").join("CurrentControlSet").join("Control").join("FileSystem");
+    let fs_path = Path::new("SYSTEM")
+        .join("CurrentControlSet")
+        .join("Control")
+        .join("FileSystem");
     let fs = hklm.open_subkey(fs_path)?;
     let long_paths_enabled: u32 = fs.get_value("LongPathsEnabled")?;
     if long_paths_enabled != 0 {
@@ -50,8 +53,10 @@ pub fn check_registry_long_path_names() -> Result<(), ArchetectError> {
 fn print_registry_long_path_names_instructions() -> Result<(), ArchetectError> {
     println!("\t{CHECK_ERROR} Windows Long Paths Disabled");
     println!("\n\tArchetypes may have templates that contain long path names.");
-    println!("\n\tChange the value of HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\FileSystem\\LongPathsEnabled\
-    \n\tfrom '0' to '1' in the Windows Registry and restart your system.");
+    println!(
+        "\n\tChange the value of HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\FileSystem\\LongPathsEnabled\
+    \n\tfrom '0' to '1' in the Windows Registry and restart your system."
+    );
 
     Ok(())
 }

@@ -11,9 +11,7 @@ pub use crate::commands::prompt_info::{
     PromptInfo, PromptInfoItemsRestrictions, PromptInfoLengthRestrictions, PromptInfoPageable,
 };
 pub use crate::commands::prompt_option::PromptOption;
-pub use crate::commands::segment_info::{
-    segment_key_from_title, SegmentEnd, SegmentInfo, SegmentKind, SegmentRef,
-};
+pub use crate::commands::segment_info::{segment_key_from_title, SegmentEnd, SegmentInfo, SegmentKind, SegmentRef};
 pub use crate::commands::select_prompt_info::SelectPromptInfo;
 pub use crate::commands::text_prompt_info::TextPromptInfo;
 pub use crate::commands::write_directory_info::WriteDirectoryInfo;

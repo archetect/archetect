@@ -226,7 +226,10 @@ mod tests {
     #[test]
     fn normalize_preserves_leading_parentdir_in_relative() {
         assert_eq!(normalize(Utf8PathBuf::from("../a")), Utf8PathBuf::from("../a"));
-        assert_eq!(normalize(Utf8PathBuf::from("../../a/b")), Utf8PathBuf::from("../../a/b"));
+        assert_eq!(
+            normalize(Utf8PathBuf::from("../../a/b")),
+            Utf8PathBuf::from("../../a/b")
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use archetect_api::{
-    Artifact, ArtifactKind, BoolPromptInfo, EditorPromptInfo, ExistingFilePolicy, IntPromptInfo,
-    ListPromptInfo, MultiSelectPromptInfo, SegmentEnd, SegmentInfo, SegmentKind, SelectPromptInfo,
-    TextPromptInfo, WriteDirectoryInfo, WriteFileInfo,
+    Artifact, ArtifactKind, BoolPromptInfo, EditorPromptInfo, ExistingFilePolicy, IntPromptInfo, ListPromptInfo,
+    MultiSelectPromptInfo, SegmentEnd, SegmentInfo, SegmentKind, SelectPromptInfo, TextPromptInfo, WriteDirectoryInfo,
+    WriteFileInfo,
 };
 
 use super::grpc;
@@ -77,32 +77,28 @@ impl From<ApiScriptMessage> for grpc::script_message::Message {
                     other_label: info.other_label,
                 })
             }
-            ApiScriptMessage::PromptForMultiSelect(info) => {
-                Message::PromptForMultiSelect(grpc::PromptForMultiSelect {
-                    message: info.message,
-                    key: info.key,
-                    options: info.options.into_iter().map(|o| o.value).collect(),
-                    defaults: info.defaults.map(|v| grpc::Array { values: v }),
-                    help: info.help,
-                    placeholder: info.placeholder,
-                    min_items: info.min_items.map(|v| v as u32),
-                    max_items: info.max_items.map(|v| v as u32),
-                    page_size: info.page_size.map(|v| v as u32),
-                    optional: info.optional,
-                })
-            }
-            ApiScriptMessage::PromptForEditor(info) => {
-                Message::PromptForEditor(grpc::PromptForEditor {
-                    message: info.message,
-                    key: info.key,
-                    default: info.default,
-                    min: info.min.map(|v| v as u64),
-                    max: info.max.map(|v| v as u64),
-                    help: info.help,
-                    placeholder: info.placeholder,
-                    optional: info.optional,
-                })
-            }
+            ApiScriptMessage::PromptForMultiSelect(info) => Message::PromptForMultiSelect(grpc::PromptForMultiSelect {
+                message: info.message,
+                key: info.key,
+                options: info.options.into_iter().map(|o| o.value).collect(),
+                defaults: info.defaults.map(|v| grpc::Array { values: v }),
+                help: info.help,
+                placeholder: info.placeholder,
+                min_items: info.min_items.map(|v| v as u32),
+                max_items: info.max_items.map(|v| v as u32),
+                page_size: info.page_size.map(|v| v as u32),
+                optional: info.optional,
+            }),
+            ApiScriptMessage::PromptForEditor(info) => Message::PromptForEditor(grpc::PromptForEditor {
+                message: info.message,
+                key: info.key,
+                default: info.default,
+                min: info.min.map(|v| v as u64),
+                max: info.max.map(|v| v as u64),
+                help: info.help,
+                placeholder: info.placeholder,
+                optional: info.optional,
+            }),
             ApiScriptMessage::LogTrace(msg) => Message::LogTrace(msg),
             ApiScriptMessage::LogDebug(msg) => Message::LogDebug(msg),
             ApiScriptMessage::LogInfo(msg) => Message::LogInfo(msg),
@@ -110,22 +106,16 @@ impl From<ApiScriptMessage> for grpc::script_message::Message {
             ApiScriptMessage::LogError(msg) => Message::LogError(msg),
             ApiScriptMessage::Print(msg) => Message::Print(msg),
             ApiScriptMessage::Display(msg) => Message::Display(msg),
-            ApiScriptMessage::CompleteSuccess(artifacts) => {
-                Message::CompleteSuccess(grpc::CompleteSuccess {
-                    artifacts: artifacts.into_iter().map(api_artifact_to_proto).collect(),
-                })
-            }
-            ApiScriptMessage::CompleteError(message) => {
-                Message::CompleteError(grpc::CompleteError { message })
-            }
+            ApiScriptMessage::CompleteSuccess(artifacts) => Message::CompleteSuccess(grpc::CompleteSuccess {
+                artifacts: artifacts.into_iter().map(api_artifact_to_proto).collect(),
+            }),
+            ApiScriptMessage::CompleteError(message) => Message::CompleteError(grpc::CompleteError { message }),
             ApiScriptMessage::WriteFile(info) => Message::WriteFile(grpc::WriteFile {
                 destination: info.destination,
                 contents: info.contents,
                 existing_files: api_policy_to_proto(info.existing_file_policy).into(),
             }),
-            ApiScriptMessage::WriteDirectory(info) => {
-                Message::WriteDirectory(grpc::WriteDirectory { path: info.path })
-            }
+            ApiScriptMessage::WriteDirectory(info) => Message::WriteDirectory(grpc::WriteDirectory { path: info.path }),
             ApiScriptMessage::BeginSegment(info) => Message::BeginSegment(grpc::SegmentInfo {
                 kind: api_segment_kind_to_proto(info.kind).into(),
                 key: info.key,
@@ -171,9 +161,7 @@ impl From<grpc::ScriptMessage> for ApiScriptMessage {
             // (malformed/truncated payload). Surface it as a LogError so the
             // stream stays alive and the operator gets context.
             None => {
-                return ApiScriptMessage::LogError(
-                    "received malformed gRPC ScriptMessage (missing oneof)".to_string(),
-                );
+                return ApiScriptMessage::LogError("received malformed gRPC ScriptMessage (missing oneof)".to_string());
             }
         };
         match message {
@@ -240,21 +228,19 @@ impl From<grpc::ScriptMessage> for ApiScriptMessage {
                 other_label: p.other_label,
                 ui: None,
             }),
-            Message::PromptForMultiSelect(p) => {
-                ApiScriptMessage::PromptForMultiSelect(MultiSelectPromptInfo {
-                    message: p.message,
-                    key: p.key,
-                    options: p.options.into_iter().map(Into::into).collect(),
-                    defaults: p.defaults.map(|a| a.values),
-                    help: p.help,
-                    placeholder: p.placeholder,
-                    min_items: p.min_items.map(|v| v as usize),
-                    max_items: p.max_items.map(|v| v as usize),
-                    page_size: p.page_size.map(|v| v as usize),
-                    optional: p.optional,
-                    ui: None,
-                })
-            }
+            Message::PromptForMultiSelect(p) => ApiScriptMessage::PromptForMultiSelect(MultiSelectPromptInfo {
+                message: p.message,
+                key: p.key,
+                options: p.options.into_iter().map(Into::into).collect(),
+                defaults: p.defaults.map(|a| a.values),
+                help: p.help,
+                placeholder: p.placeholder,
+                min_items: p.min_items.map(|v| v as usize),
+                max_items: p.max_items.map(|v| v as usize),
+                page_size: p.page_size.map(|v| v as usize),
+                optional: p.optional,
+                ui: None,
+            }),
             Message::PromptForEditor(p) => ApiScriptMessage::PromptForEditor(EditorPromptInfo {
                 message: p.message,
                 key: p.key,
@@ -266,27 +252,22 @@ impl From<grpc::ScriptMessage> for ApiScriptMessage {
                 optional: p.optional,
                 ui: None,
             }),
-            Message::CompleteSuccess(c) => ApiScriptMessage::CompleteSuccess(
-                c.artifacts.into_iter().map(proto_artifact_to_api).collect(),
-            ),
+            Message::CompleteSuccess(c) => {
+                ApiScriptMessage::CompleteSuccess(c.artifacts.into_iter().map(proto_artifact_to_api).collect())
+            }
             Message::CompleteError(e) => ApiScriptMessage::CompleteError(e.message),
             Message::WriteFile(wf) => ApiScriptMessage::WriteFile(WriteFileInfo {
                 destination: wf.destination,
                 contents: wf.contents,
                 existing_file_policy: proto_policy_to_api(wf.existing_files),
             }),
-            Message::WriteDirectory(wd) => {
-                ApiScriptMessage::WriteDirectory(WriteDirectoryInfo { path: wd.path })
-            }
+            Message::WriteDirectory(wd) => ApiScriptMessage::WriteDirectory(WriteDirectoryInfo { path: wd.path }),
             Message::BeginSegment(s) => ApiScriptMessage::BeginSegment(SegmentInfo {
                 kind: proto_segment_kind_to_api(s.kind),
                 key: s.key,
                 title: s.title,
                 help: s.help,
-                ui: s
-                    .ui_json
-                    .as_deref()
-                    .and_then(|json| serde_json::from_str(json).ok()),
+                ui: s.ui_json.as_deref().and_then(|json| serde_json::from_str(json).ok()),
             }),
             Message::EndSegment(e) => ApiScriptMessage::EndSegment(SegmentEnd {
                 kind: proto_segment_kind_to_api(e.kind),
@@ -328,9 +309,7 @@ impl From<ApiClientMessage> for grpc::ClientMessage {
                 capabilities,
             }),
         };
-        grpc::ClientMessage {
-            message: Some(message),
-        }
+        grpc::ClientMessage { message: Some(message) }
     }
 }
 
@@ -345,9 +324,7 @@ impl From<grpc::ClientMessage> for ApiClientMessage {
             // Surface as an Error response so the script side gets a clean
             // failure instead of a panic.
             None => {
-                return ApiClientMessage::Error(
-                    "received malformed gRPC ClientMessage (missing oneof)".to_string(),
-                );
+                return ApiClientMessage::Error("received malformed gRPC ClientMessage (missing oneof)".to_string());
             }
         };
         match message {

@@ -147,16 +147,12 @@ impl Topic {
 
     pub fn resolve(input: &str) -> Option<Topic> {
         let needle = input.trim().to_lowercase();
-        Topic::ALL
-            .iter()
-            .copied()
-            .find(|t| t.key() == needle)
-            .or_else(|| {
-                Topic::ALIASES
-                    .iter()
-                    .find(|(alias, _)| *alias == needle)
-                    .map(|(_, t)| *t)
-            })
+        Topic::ALL.iter().copied().find(|t| t.key() == needle).or_else(|| {
+            Topic::ALIASES
+                .iter()
+                .find(|(alias, _)| *alias == needle)
+                .map(|(_, t)| *t)
+        })
     }
 }
 
@@ -259,18 +255,12 @@ impl RenderEnv {
                 .map(|p| p.display().to_string())
         });
 
-        let annotations = std::path::Path::new(layout.data_dir().as_str())
-            .join("lua/annotations/archetect.lua");
+        let annotations = std::path::Path::new(layout.data_dir().as_str()).join("lua/annotations/archetect.lua");
 
         RenderEnv {
             catalog,
             locals_enabled: config.locals().enabled(),
-            locals_paths: config
-                .locals()
-                .paths()
-                .iter()
-                .map(|p| p.to_string())
-                .collect(),
+            locals_paths: config.locals().paths().iter().map(|p| p.to_string()).collect(),
             cache_dir: Some(cache_dir.to_string()),
             cache_trees,
             project_config,
@@ -440,10 +430,7 @@ pub fn answer(topic: Option<&str>, env: &RenderEnv, transport: Transport) -> Res
     };
     match Topic::resolve(name) {
         Some(topic) => Ok(render(topic, env, transport)),
-        None => Err(format!(
-            "unknown topic {name:?}\n\n{}",
-            listing(transport)
-        )),
+        None => Err(format!("unknown topic {name:?}\n\n{}", listing(transport))),
     }
 }
 

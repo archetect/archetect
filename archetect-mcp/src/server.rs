@@ -14,16 +14,12 @@ use archetect_core::archetype::archetype::Archetype;
 use archetect_core::archetype::render_context::RenderContext;
 use archetect_core::catalog::{CatalogIndex, CatalogIndexer};
 use archetect_core::source::SourceContents;
-use archetect_core::{help, learn};
 use archetect_core::Archetect;
+use archetect_core::{help, learn};
 
 use crate::io_handle::McpScriptIoHandle;
-use crate::prompt_envelope::{
-    CatalogBrowseResponse, CatalogEntryInfo, CatalogSearchResponse, ToolResponse,
-};
-use crate::session::{
-    drain_until_prompt_or_complete, json_to_client_message, DrainOutcome, SessionState,
-};
+use crate::prompt_envelope::{CatalogBrowseResponse, CatalogEntryInfo, CatalogSearchResponse, ToolResponse};
+use crate::session::{drain_until_prompt_or_complete, json_to_client_message, DrainOutcome, SessionState};
 
 #[derive(Debug, Clone)]
 pub struct ArchetectMcpServer {
@@ -40,9 +36,7 @@ impl ArchetectMcpServer {
     pub fn new(archetect: Archetect) -> Self {
         // Build a deep catalog index by recursively resolving all sources.
         let catalog_index = match archetect.configuration().catalog() {
-            Some(catalog) => {
-                CatalogIndexer::new(archetect.clone()).build_index(catalog)
-            }
+            Some(catalog) => CatalogIndexer::new(archetect.clone()).build_index(catalog),
             None => CatalogIndex::from_entries(Vec::new()),
         };
 
@@ -57,10 +51,7 @@ impl ArchetectMcpServer {
     /// The learn renderer's environment facts, computed fresh per ask so the answer is true at
     /// the moment of asking (the catalog INDEX is startup-frozen; these cheap facts need not be).
     fn learn_env(&self) -> learn::RenderEnv {
-        learn::RenderEnv::from_configuration(
-            self.archetect.configuration(),
-            self.archetect.layout().as_ref(),
-        )
+        learn::RenderEnv::from_configuration(self.archetect.configuration(), self.archetect.layout().as_ref())
     }
 }
 
@@ -84,8 +75,7 @@ impl ServerHandler for ArchetectMcpServer {
         &self,
         _request: Option<rmcp::model::PaginatedRequestParams>,
         _context: rmcp::service::RequestContext<rmcp::service::RoleServer>,
-    ) -> impl std::future::Future<Output = Result<rmcp::model::ListResourcesResult, rmcp::ErrorData>> + '_
-    {
+    ) -> impl std::future::Future<Output = Result<rmcp::model::ListResourcesResult, rmcp::ErrorData>> + '_ {
         let mut resources: Vec<rmcp::model::Resource> = vec![rmcp::model::RawResource {
             uri: "archetect://skill".into(),
             name: "skill".into(),
@@ -119,15 +109,13 @@ impl ServerHandler for ArchetectMcpServer {
         &self,
         request: rmcp::model::ReadResourceRequestParams,
         _context: rmcp::service::RequestContext<rmcp::service::RoleServer>,
-    ) -> impl std::future::Future<Output = Result<rmcp::model::ReadResourceResult, rmcp::ErrorData>> + '_
-    {
+    ) -> impl std::future::Future<Output = Result<rmcp::model::ReadResourceResult, rmcp::ErrorData>> + '_ {
         let uri = request.uri.clone();
         let answer = if uri == "archetect://skill" {
             Ok(learn::SKILL.to_string())
         } else if let Some(topic) = uri.strip_prefix("archetect://learn/") {
             let env = self.learn_env();
-            learn::answer(Some(topic), &env, learn::Transport::Mcp)
-                .map_err(|e| format!("{uri}: {e}"))
+            learn::answer(Some(topic), &env, learn::Transport::Mcp).map_err(|e| format!("{uri}: {e}"))
         } else {
             Err(format!(
                 "unknown resource {uri:?} — this server serves archetect://skill and archetect://learn/<topic>"
@@ -291,10 +279,7 @@ impl ArchetectMcpServer {
         name = "render",
         description = "Render a project from an archetype template. Starts a stateful render session. Returns the first prompt (if any) or completion status. Use the 'respond' tool to answer prompts. Switches must be set up front in this call — they are not prompted for during the session. Discover prompts and switches first with the `describe` tool."
     )]
-    async fn render(
-        &self,
-        Parameters(req): Parameters<RenderRequest>,
-    ) -> String {
+    async fn render(&self, Parameters(req): Parameters<RenderRequest>) -> String {
         let mut session = self.session.lock().await;
 
         if !session.is_idle() {
@@ -312,14 +297,10 @@ impl ArchetectMcpServer {
         }
 
         // Build render context
-        let mut render_context = RenderContext::new(
-            camino::Utf8PathBuf::from(&req.destination),
-            answers,
-        );
+        let mut render_context = RenderContext::new(camino::Utf8PathBuf::from(&req.destination), answers);
         // Base switches come from configuration; request tokens overlay them
         // per-item (`name` adds, `name=false` removes).
-        let mut switch_set: HashSet<String> =
-            self.archetect.configuration().switches().iter().cloned().collect();
+        let mut switch_set: HashSet<String> = self.archetect.configuration().switches().iter().cloned().collect();
         if let Some(switches) = &req.switches {
             if let Err(e) = archetect_core::flags::overlay_flag_tokens(
                 &mut switch_set,
@@ -369,8 +350,8 @@ impl ArchetectMcpServer {
 
                 match source.source_contents() {
                     SourceContents::Archetype => {
-                        let archetype = Archetype::new(archetect.clone(), source)
-                            .map_err(|e| format!("Archetype error: {}", e))?;
+                        let archetype =
+                            Archetype::new(archetect.clone(), source).map_err(|e| format!("Archetype error: {}", e))?;
                         archetype
                             .check_requirements()
                             .map_err(|e| format!("Requirements error: {}", e))?;
@@ -407,11 +388,7 @@ impl ArchetectMcpServer {
 
         match drain_result.outcome {
             DrainOutcome::Prompt(envelope) => {
-                let response = ToolResponse::prompting(
-                    drain_result.logs,
-                    drain_result.files_written,
-                    envelope.clone(),
-                );
+                let response = ToolResponse::prompting(drain_result.logs, drain_result.files_written, envelope.clone());
                 *session = SessionState::Prompting {
                     pending_prompt: envelope,
                     segments,
@@ -424,14 +401,9 @@ impl ArchetectMcpServer {
             DrainOutcome::Complete { success, message } => {
                 *session = SessionState::Idle;
                 if success {
-                    to_json(&ToolResponse::complete(
-                        drain_result.logs,
-                        drain_result.files_written,
-                    ))
+                    to_json(&ToolResponse::complete(drain_result.logs, drain_result.files_written))
                 } else {
-                    to_json(&ToolResponse::error(
-                        message.unwrap_or_else(|| "Render failed".into()),
-                    ))
+                    to_json(&ToolResponse::error(message.unwrap_or_else(|| "Render failed".into())))
                 }
             }
         }
@@ -472,12 +444,10 @@ impl ArchetectMcpServer {
             switches: req.switches.clone().unwrap_or_default().into_iter().collect(),
             ..Default::default()
         };
-        let layout_factory = || -> Result<
-            Box<dyn archetect_core::system::SystemLayout>,
-            archetect_core::errors::ArchetectError,
-        > {
-            Ok(Box::new(archetect_core::system::XdgSystemLayout::new()?))
-        };
+        let layout_factory =
+            || -> Result<Box<dyn archetect_core::system::SystemLayout>, archetect_core::errors::ArchetectError> {
+                Ok(Box::new(archetect_core::system::XdgSystemLayout::new()?))
+            };
         // Probing executes the archetype's Lua — blocking work, and the
         // probe builds its own Archetect around a recording driver.
         let archetect = self.archetect.clone();
@@ -498,10 +468,7 @@ impl ArchetectMcpServer {
         name = "respond",
         description = "Respond to the current prompt in an active render session. The value type must match the prompt type shown in the previous response."
     )]
-    async fn respond(
-        &self,
-        Parameters(req): Parameters<RespondRequest>,
-    ) -> String {
+    async fn respond(&self, Parameters(req): Parameters<RespondRequest>) -> String {
         let mut session = self.session.lock().await;
 
         let (pending_prompt, mut segments, client_tx, mut script_rx, render_handle) =
@@ -553,11 +520,7 @@ impl ArchetectMcpServer {
 
         match drain_result.outcome {
             DrainOutcome::Prompt(envelope) => {
-                let response = ToolResponse::prompting(
-                    drain_result.logs,
-                    drain_result.files_written,
-                    envelope.clone(),
-                );
+                let response = ToolResponse::prompting(drain_result.logs, drain_result.files_written, envelope.clone());
                 *session = SessionState::Prompting {
                     pending_prompt: envelope,
                     segments,
@@ -570,23 +533,15 @@ impl ArchetectMcpServer {
             DrainOutcome::Complete { success, message } => {
                 *session = SessionState::Idle;
                 if success {
-                    to_json(&ToolResponse::complete(
-                        drain_result.logs,
-                        drain_result.files_written,
-                    ))
+                    to_json(&ToolResponse::complete(drain_result.logs, drain_result.files_written))
                 } else {
-                    to_json(&ToolResponse::error(
-                        message.unwrap_or_else(|| "Render failed".into()),
-                    ))
+                    to_json(&ToolResponse::error(message.unwrap_or_else(|| "Render failed".into())))
                 }
             }
         }
     }
 
-    #[tool(
-        name = "cancel",
-        description = "Cancel the current render session."
-    )]
+    #[tool(name = "cancel", description = "Cancel the current render session.")]
     async fn cancel(&self) -> String {
         let mut session = self.session.lock().await;
 
@@ -595,9 +550,7 @@ impl ArchetectMcpServer {
                 let _ = client_tx.send(ClientMessage::Abort).await;
                 to_json(&ToolResponse::cancelled())
             }
-            SessionState::Idle => {
-                to_json(&ToolResponse::error("No active render session to cancel"))
-            }
+            SessionState::Idle => to_json(&ToolResponse::error("No active render session to cancel")),
         }
     }
 
@@ -605,10 +558,7 @@ impl ArchetectMcpServer {
         name = "catalog_browse",
         description = "Browse the archetype catalog tree. Returns entries at the given path. Omit path for root entries. Groups contain children; leaves are renderable archetypes. To learn a leaf's prompts and switches, call `describe` with its path — the interface is derived from the script. Hidden (show: false) entries are excluded from listings unless all=true, but remain addressable by path."
     )]
-    async fn catalog_browse(
-        &self,
-        Parameters(req): Parameters<CatalogBrowseRequest>,
-    ) -> String {
+    async fn catalog_browse(&self, Parameters(req): Parameters<CatalogBrowseRequest>) -> String {
         let path = req.path.as_deref().unwrap_or("");
         let show_all = req.all.unwrap_or(false);
 
@@ -632,8 +582,7 @@ impl ArchetectMcpServer {
         // addressable by path) — only listings filter on `show`.
         match self.catalog_index.get(path) {
             Some(entry) => {
-                let is_renderable_leaf = entry.kind
-                    == archetect_core::catalog::catalog_index::IndexEntryKind::Leaf;
+                let is_renderable_leaf = entry.kind == archetect_core::catalog::catalog_index::IndexEntryKind::Leaf;
                 if is_renderable_leaf || entry.children.is_empty() {
                     // Leaf (an archetype's own catalog children are
                     // composition components, not navigation) or empty
@@ -658,12 +607,7 @@ impl ArchetectMcpServer {
                     })
                 }
             }
-            None => {
-                to_json(&ToolResponse::error(format!(
-                    "Catalog path '{}' not found",
-                    path
-                )))
-            }
+            None => to_json(&ToolResponse::error(format!("Catalog path '{}' not found", path))),
         }
     }
 
@@ -671,10 +615,7 @@ impl ArchetectMcpServer {
         name = "catalog_search",
         description = "Search the archetype catalog. Returns entries whose name, description, path, languages, frameworks, or tags match all query terms (AND semantics). Use this to discover available archetypes. Hidden (show: false) entries — internal components and libraries — are excluded unless all=true."
     )]
-    async fn catalog_search(
-        &self,
-        Parameters(req): Parameters<CatalogSearchRequest>,
-    ) -> String {
+    async fn catalog_search(&self, Parameters(req): Parameters<CatalogSearchRequest>) -> String {
         let show_all = req.all.unwrap_or(false);
         let results: Vec<CatalogEntryInfo> = self
             .catalog_index
@@ -694,10 +635,7 @@ impl ArchetectMcpServer {
         name = "catalog_render",
         description = "Render an archetype by its catalog path (e.g. 'services/grpc'). Resolves the path in the catalog, applies any pre-configured answers and switches from the catalog entry, and starts a render session. Use 'respond' to answer prompts. Switches must be set up front in this call — they are not prompted for during the session. Discover them first: `describe` with the entry's path derives its interface from the script."
     )]
-    async fn catalog_render(
-        &self,
-        Parameters(req): Parameters<CatalogRenderRequest>,
-    ) -> String {
+    async fn catalog_render(&self, Parameters(req): Parameters<CatalogRenderRequest>) -> String {
         let mut session = self.session.lock().await;
 
         if !session.is_idle() {
@@ -712,10 +650,7 @@ impl ArchetectMcpServer {
         let entry = match self.catalog_index.get(&req.path) {
             Some(e) => e,
             None => {
-                return to_json(&ToolResponse::error(format!(
-                    "Catalog path '{}' not found",
-                    req.path
-                )));
+                return to_json(&ToolResponse::error(format!("Catalog path '{}' not found", req.path)));
             }
         };
 
@@ -739,15 +674,11 @@ impl ArchetectMcpServer {
             }
         }
 
-        let mut render_context = RenderContext::new(
-            camino::Utf8PathBuf::from(&req.destination),
-            answers,
-        );
+        let mut render_context = RenderContext::new(camino::Utf8PathBuf::from(&req.destination), answers);
 
         // Base switches come from configuration; request tokens overlay them
         // per-item (`name` adds, `name=false` removes).
-        let mut switch_set: HashSet<String> =
-            self.archetect.configuration().switches().iter().cloned().collect();
+        let mut switch_set: HashSet<String> = self.archetect.configuration().switches().iter().cloned().collect();
         if let Some(req_switches) = &req.switches {
             if let Err(e) = archetect_core::flags::overlay_flag_tokens(
                 &mut switch_set,
@@ -796,8 +727,8 @@ impl ArchetectMcpServer {
 
                 match source.source_contents() {
                     SourceContents::Archetype => {
-                        let archetype = Archetype::new(archetect.clone(), source)
-                            .map_err(|e| format!("Archetype error: {}", e))?;
+                        let archetype =
+                            Archetype::new(archetect.clone(), source).map_err(|e| format!("Archetype error: {}", e))?;
                         archetype
                             .check_requirements()
                             .map_err(|e| format!("Requirements error: {}", e))?;
@@ -834,11 +765,7 @@ impl ArchetectMcpServer {
 
         match drain_result.outcome {
             DrainOutcome::Prompt(envelope) => {
-                let response = ToolResponse::prompting(
-                    drain_result.logs,
-                    drain_result.files_written,
-                    envelope.clone(),
-                );
+                let response = ToolResponse::prompting(drain_result.logs, drain_result.files_written, envelope.clone());
                 *session = SessionState::Prompting {
                     pending_prompt: envelope,
                     segments,
@@ -851,14 +778,9 @@ impl ArchetectMcpServer {
             DrainOutcome::Complete { success, message } => {
                 *session = SessionState::Idle;
                 if success {
-                    to_json(&ToolResponse::complete(
-                        drain_result.logs,
-                        drain_result.files_written,
-                    ))
+                    to_json(&ToolResponse::complete(drain_result.logs, drain_result.files_written))
                 } else {
-                    to_json(&ToolResponse::error(
-                        message.unwrap_or_else(|| "Render failed".into()),
-                    ))
+                    to_json(&ToolResponse::error(message.unwrap_or_else(|| "Render failed".into())))
                 }
             }
         }
@@ -871,6 +793,5 @@ fn to_json(response: &ToolResponse) -> String {
 }
 
 fn to_json_generic<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_string_pretty(value)
-        .unwrap_or_else(|e| format!("{{\"error\": \"{}\"}}", e))
+    serde_json::to_string_pretty(value).unwrap_or_else(|e| format!("{{\"error\": \"{}\"}}", e))
 }

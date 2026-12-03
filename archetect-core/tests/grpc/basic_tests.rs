@@ -69,11 +69,7 @@ async fn grpc_basic_roundtrip() {
                     wf.destination
                 );
                 let body = String::from_utf8_lossy(&wf.contents);
-                assert!(
-                    body.contains("Hello, world!"),
-                    "unexpected file contents: {}",
-                    body
-                );
+                assert!(body.contains("Hello, world!"), "unexpected file contents: {}", body);
                 tx.send(msg::ack()).await.expect("ack file");
             }
             SMessage::CompleteSuccess(_) => {
@@ -145,9 +141,7 @@ async fn remote_indexer_federates_server_entry() {
     let mut server_catalog = LinkedHashMap::new();
     server_catalog.insert(services_name, services_entry);
 
-    let server = TestServer::start_with_catalog(server_catalog)
-        .await
-        .expect("server up");
+    let server = TestServer::start_with_catalog(server_catalog).await.expect("server up");
     let endpoint = format!("http://127.0.0.1:{}", server.port);
 
     // Local config: a single top-level entry called "acme" that federates
@@ -181,11 +175,9 @@ async fn remote_indexer_federates_server_entry() {
 
     // Run the indexer on a blocking thread — it creates its own tokio
     // runtime internally for the gRPC fetch.
-    let index = tokio::task::spawn_blocking(move || {
-        CatalogIndexer::new(archetect).build_index(&local_catalog)
-    })
-    .await
-    .expect("indexer task");
+    let index = tokio::task::spawn_blocking(move || CatalogIndexer::new(archetect).build_index(&local_catalog))
+        .await
+        .expect("indexer task");
 
     // Root has one entry: "acme", flagged as remote.
     let roots = index.root();
@@ -231,16 +223,12 @@ async fn grpc_browse_and_search_catalog() {
     let mut catalog = LinkedHashMap::new();
     catalog.insert(name, services);
 
-    let mut server = TestServer::start_with_catalog(catalog)
-        .await
-        .expect("server up");
+    let mut server = TestServer::start_with_catalog(catalog).await.expect("server up");
 
     // Browse root — expect the "services" group with its child leaf eagerly included.
     let resp = server
         .client
-        .browse_catalog(BrowseCatalogRequest {
-            path: String::new(),
-        })
+        .browse_catalog(BrowseCatalogRequest { path: String::new() })
         .await
         .expect("browse root")
         .into_inner();
@@ -302,9 +290,7 @@ async fn grpc_catalog_path_selects_nested_entry() {
     }
     catalog.insert(name, services);
 
-    let mut server = TestServer::start_with_catalog(catalog)
-        .await
-        .expect("server up");
+    let mut server = TestServer::start_with_catalog(catalog).await.expect("server up");
 
     let tmp = tempfile::tempdir().expect("tempdir");
     let destination = tmp.path().to_string_lossy().to_string();
@@ -330,16 +316,10 @@ async fn grpc_catalog_path_selects_nested_entry() {
                 break;
             }
             SMessage::CompleteError(err) => {
-                panic!(
-                    "catalog_path resolution fell back to default/error fixture: {:?}",
-                    err
-                );
+                panic!("catalog_path resolution fell back to default/error fixture: {:?}", err);
             }
             SMessage::LogError(m) if m.contains("intentional test failure") => {
-                panic!(
-                    "catalog_path resolution fell back to default/error fixture: {}",
-                    m
-                );
+                panic!("catalog_path resolution fell back to default/error fixture: {}", m);
             }
             // Display/LogInfo/LogDebug — skip, not determinative.
             _ => {}
@@ -400,11 +380,7 @@ async fn grpc_client_retry_exhausts_and_errors_cleanly() {
 
     let err = result.expect_err("expected connection failure");
     let msg = err.to_string();
-    assert!(
-        msg.contains("failed to connect"),
-        "unexpected error message: {}",
-        msg
-    );
+    assert!(msg.contains("failed to connect"), "unexpected error message: {}", msg);
 }
 
 /// Phase 5 graceful shutdown: `server.shutdown()` should cause a running

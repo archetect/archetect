@@ -7,9 +7,7 @@ use archetect_api::{ContextMap, ContextValue};
 use crate::configuration::configuration_cache_section::ConfigurationCacheSection;
 use crate::configuration::configuration_client_section::ConfigurationClientSection;
 use crate::configuration::configuration_local_section::ConfigurationLocalsSection;
-use crate::configuration::configuration_security_sections::{
-    ConfigurationSecuritySection, ShellExecPolicy,
-};
+use crate::configuration::configuration_security_sections::{ConfigurationSecuritySection, ShellExecPolicy};
 use crate::configuration::configuration_server_section::ConfigurationServerSection;
 use crate::configuration::configuration_update_section::{ConfigurationUpdateSection, UpdateStrategy};
 use crate::manifest::CatalogEntry;
@@ -332,10 +330,7 @@ mod tests {
               domain: archetect.example.com
         "#};
         let section: ConfigurationClientSection = serde_yaml::from_str(yaml).unwrap();
-        assert_eq!(
-            section.endpoint(),
-            Some("https://archetect.example.com:8443")
-        );
+        assert_eq!(section.endpoint(), Some("https://archetect.example.com:8443"));
         let connect = section.connect().expect("connect subsection");
         assert_eq!(connect.timeout_secs(), Some(10));
         assert_eq!(connect.retries(), Some(3));
@@ -350,10 +345,7 @@ mod tests {
             tls.client_cert().and_then(|p| p.to_str()),
             Some("/etc/archetect/me.crt")
         );
-        assert_eq!(
-            tls.client_key().and_then(|p| p.to_str()),
-            Some("/etc/archetect/me.key")
-        );
+        assert_eq!(tls.client_key().and_then(|p| p.to_str()), Some("/etc/archetect/me.key"));
         assert_eq!(tls.domain(), Some("archetect.example.com"));
     }
 
@@ -361,8 +353,7 @@ mod tests {
     fn test_empty_sections_parse() {
         // A `tls:` key with no fields under it still gives us a section —
         // this is what "enable TLS with defaults" looks like.
-        let section: ConfigurationClientTlsSection =
-            serde_yaml::from_str("{}").expect("empty map parses");
+        let section: ConfigurationClientTlsSection = serde_yaml::from_str("{}").expect("empty map parses");
         assert!(section.ca().is_none());
         assert!(section.client_cert().is_none());
     }

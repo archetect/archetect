@@ -85,15 +85,8 @@ use crate::archetype::render_context::RenderContext;
 use crate::Archetect;
 
 /// Register archetect.* modules available via require()
-pub fn register_require_modules(
-    lua: &Lua,
-    archetect: &Archetect,
-    render_context: &RenderContext,
-) -> LuaResult<()> {
-    let preload = lua
-        .globals()
-        .get::<Table>("package")?
-        .get::<Table>("preload")?;
+pub fn register_require_modules(lua: &Lua, archetect: &Archetect, render_context: &RenderContext) -> LuaResult<()> {
+    let preload = lua.globals().get::<Table>("package")?.get::<Table>("preload")?;
 
     // archetect.shell
     {
@@ -264,69 +257,76 @@ fn create_shell_module(lua: &Lua, archetect: &Archetect, render_context: &Render
     let cwd = default_cwd.clone();
     module.set(
         "run",
-        lua.create_function(move |_, (program, args, opts): (String, Option<Vec<String>>, Option<Table>)| {
-            let cwd_override = opts.as_ref().and_then(|o| o.get::<String>("cwd".to_string()).ok());
-            let working_dir = cwd_override.unwrap_or_else(|| cwd.clone());
-            let args = args.unwrap_or_default();
+        lua.create_function(
+            move |_, (program, args, opts): (String, Option<Vec<String>>, Option<Table>)| {
+                let cwd_override = opts.as_ref().and_then(|o| o.get::<String>("cwd".to_string()).ok());
+                let working_dir = cwd_override.unwrap_or_else(|| cwd.clone());
+                let args = args.unwrap_or_default();
 
-            if dry_run_skip(&arc, &format!("shell {} {} (in {})", program, args.join(" "), working_dir)) {
-                return Ok(());
-            }
+                if dry_run_skip(
+                    &arc,
+                    &format!("shell {} {} (in {})", program, args.join(" "), working_dir),
+                ) {
+                    return Ok(());
+                }
 
-            authorize_shell_exec(&arc, &program, &args, &working_dir)?;
+                authorize_shell_exec(&arc, &program, &args, &working_dir)?;
 
-            let mut cmd = Command::new(&program);
-            cmd.args(&args);
-            cmd.current_dir(&working_dir);
+                let mut cmd = Command::new(&program);
+                cmd.args(&args);
+                cmd.current_dir(&working_dir);
 
-            let status = run_logged(&arc, &mut cmd, &format!("Failed to run '{}'", program))?;
+                let status = run_logged(&arc, &mut cmd, &format!("Failed to run '{}'", program))?;
 
-            if !status.success() {
-                return Err(LuaError::RuntimeError(format!(
-                    "'{}' exited with status {}",
-                    program,
-                    status.code().unwrap_or(-1)
-                )));
-            }
-            Ok(())
-        })?,
+                if !status.success() {
+                    return Err(LuaError::RuntimeError(format!(
+                        "'{}' exited with status {}",
+                        program,
+                        status.code().unwrap_or(-1)
+                    )));
+                }
+                Ok(())
+            },
+        )?,
     )?;
 
     let arc = archetect.clone();
     let cwd = default_cwd.clone();
     module.set(
         "capture",
-        lua.create_function(move |_, (program, args, opts): (String, Option<Vec<String>>, Option<Table>)| {
-            let cwd_override = opts.as_ref().and_then(|o| o.get::<String>("cwd".to_string()).ok());
-            let working_dir = cwd_override.unwrap_or_else(|| cwd.clone());
-            let args = args.unwrap_or_default();
+        lua.create_function(
+            move |_, (program, args, opts): (String, Option<Vec<String>>, Option<Table>)| {
+                let cwd_override = opts.as_ref().and_then(|o| o.get::<String>("cwd".to_string()).ok());
+                let working_dir = cwd_override.unwrap_or_else(|| cwd.clone());
+                let args = args.unwrap_or_default();
 
-            if dry_run_skip(&arc, &format!("shell capture {} {} (in {})", program, args.join(" "), working_dir)) {
-                // Capture-style callers expect a string back. Return empty
-                // so downstream code doesn't crash on nil.
-                return Ok(String::new());
-            }
+                if dry_run_skip(
+                    &arc,
+                    &format!("shell capture {} {} (in {})", program, args.join(" "), working_dir),
+                ) {
+                    // Capture-style callers expect a string back. Return empty
+                    // so downstream code doesn't crash on nil.
+                    return Ok(String::new());
+                }
 
-            authorize_shell_exec(&arc, &program, &args, &working_dir)?;
+                authorize_shell_exec(&arc, &program, &args, &working_dir)?;
 
-            let mut cmd = Command::new(&program);
-            cmd.args(&args);
-            cmd.current_dir(&working_dir);
+                let mut cmd = Command::new(&program);
+                cmd.args(&args);
+                cmd.current_dir(&working_dir);
 
-            let output = cmd.output().map_err(|e| {
-                LuaError::RuntimeError(format!("Failed to run '{}': {}", program, e))
-            })?;
+                let output = cmd
+                    .output()
+                    .map_err(|e| LuaError::RuntimeError(format!("Failed to run '{}': {}", program, e)))?;
 
-            if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                return Err(LuaError::RuntimeError(format!(
-                    "'{}' failed: {}",
-                    program, stderr
-                )));
-            }
+                if !output.status.success() {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    return Err(LuaError::RuntimeError(format!("'{}' failed: {}", program, stderr)));
+                }
 
-            Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-        })?,
+                Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+            },
+        )?,
     )?;
 
     Ok(module)
@@ -338,12 +338,7 @@ fn create_shell_module(lua: &Lua, archetect: &Archetect, render_context: &Render
 /// - `Allowed` → proceed without prompting.
 /// - `Prompt` → ask the user via the IO channel, showing the exact command.
 ///   In headless mode, the prompt fails and the call is denied.
-fn authorize_shell_exec(
-    archetect: &Archetect,
-    program: &str,
-    args: &[String],
-    cwd: &str,
-) -> LuaResult<()> {
+fn authorize_shell_exec(archetect: &Archetect, program: &str, args: &[String], cwd: &str) -> LuaResult<()> {
     use crate::configuration::ShellExecPolicy;
     use archetect_api::{BoolPromptInfo, ClientMessage, ScriptMessage};
 
@@ -363,25 +358,18 @@ fn authorize_shell_exec(
             );
             let _ = archetect.request(ScriptMessage::Display(detail));
 
-            let prompt = BoolPromptInfo::new("Allow this command?", None::<&str>)
-                .with_default(Some(false));
+            let prompt = BoolPromptInfo::new("Allow this command?", None::<&str>).with_default(Some(false));
             archetect
                 .request(ScriptMessage::PromptForBool(prompt))
-                .map_err(|e| {
-                    LuaError::RuntimeError(format!("Shell exec confirmation failed: {}", e))
-                })?;
+                .map_err(|e| LuaError::RuntimeError(format!("Shell exec confirmation failed: {}", e)))?;
 
             match archetect.response() {
                 Ok(ClientMessage::Boolean(true)) => Ok(()),
-                Ok(ClientMessage::Boolean(false)) | Ok(ClientMessage::None) => {
-                    Err(LuaError::RuntimeError(format!(
-                        "Shell execution denied by user: '{}'",
-                        format_command(program, args)
-                    )))
-                }
-                Ok(ClientMessage::Abort) => Err(LuaError::RuntimeError(
-                    "Shell execution aborted".to_string(),
-                )),
+                Ok(ClientMessage::Boolean(false)) | Ok(ClientMessage::None) => Err(LuaError::RuntimeError(format!(
+                    "Shell execution denied by user: '{}'",
+                    format_command(program, args)
+                ))),
+                Ok(ClientMessage::Abort) => Err(LuaError::RuntimeError("Shell execution aborted".to_string())),
                 Ok(other) => Err(LuaError::RuntimeError(format!(
                     "Unexpected response to shell confirmation: {:?}",
                     other
@@ -513,7 +501,10 @@ fn create_git_module(lua: &Lua, archetect: &Archetect, render_context: &RenderCo
             if dry_run_skip(&arc, &format!("git init -b {} {}", branch, repo_path)) {
                 // Hand back a stub GitRepo so subsequent repo:* calls
                 // short-circuit through git_cmd's own dry-run check.
-                return Ok(GitRepo { path: repo_path, archetect: arc.clone() });
+                return Ok(GitRepo {
+                    path: repo_path,
+                    archetect: arc.clone(),
+                });
             }
 
             let args: Vec<&str> = vec!["init", "-b", branch.as_str(), &repo_path];
@@ -526,7 +517,10 @@ fn create_git_module(lua: &Lua, archetect: &Archetect, render_context: &RenderCo
                 return Err(LuaError::RuntimeError("git init failed".to_string()));
             }
 
-            Ok(GitRepo { path: repo_path, archetect: arc.clone() })
+            Ok(GitRepo {
+                path: repo_path,
+                archetect: arc.clone(),
+            })
         })?,
     )?;
 
@@ -571,7 +565,6 @@ fn resolve_github_token() -> LuaResult<String> {
     ))
 }
 
-
 fn create_github_module(lua: &Lua, archetect: &Archetect) -> LuaResult<Table> {
     let module = lua.create_table()?;
 
@@ -600,15 +593,8 @@ fn create_github_module(lua: &Lua, archetect: &Archetect) -> LuaResult<Table> {
 
                 match octocrab.repos(parts[0], parts[1]).get().await {
                     Ok(_) => Ok(true),
-                    Err(octocrab::Error::GitHub { source, .. })
-                        if source.message == "Not Found" =>
-                    {
-                        Ok(false)
-                    }
-                    Err(e) => Err(LuaError::RuntimeError(format!(
-                        "GitHub API error: {}",
-                        e
-                    ))),
+                    Err(octocrab::Error::GitHub { source, .. }) if source.message == "Not Found" => Ok(false),
+                    Err(e) => Err(LuaError::RuntimeError(format!("GitHub API error: {}", e))),
                 }
             })
         })?,
@@ -692,13 +678,9 @@ fn create_github_module(lua: &Lua, archetect: &Archetect) -> LuaResult<Table> {
                         )));
                         return Ok((false, is_empty));
                     }
-                    Err(octocrab::Error::GitHub { source, .. })
-                        if source.message == "Not Found" => {}
+                    Err(octocrab::Error::GitHub { source, .. }) if source.message == "Not Found" => {}
                     Err(e) => {
-                        return Err(LuaError::RuntimeError(format!(
-                            "GitHub API error: {}",
-                            e
-                        )));
+                        return Err(LuaError::RuntimeError(format!("GitHub API error: {}", e)));
                     }
                 }
 
@@ -751,7 +733,9 @@ fn create_github_module(lua: &Lua, archetect: &Archetect) -> LuaResult<Table> {
                         .get("message")
                         .and_then(|v| v.as_str())
                         .unwrap_or("unknown error");
-                    let details = repo_data.get("errors").and_then(|errs| errs.as_array())
+                    let details = repo_data
+                        .get("errors")
+                        .and_then(|errs| errs.as_array())
                         .map(|arr| {
                             arr.iter()
                                 .filter_map(|e| e.get("message").and_then(|m| m.as_str()))
@@ -812,10 +796,7 @@ fn emit_archive(
     destination: &str,
     format: ArchiveFormat,
 ) -> LuaResult<()> {
-    if dry_run_skip(
-        archetect,
-        &format!("{} {} -> {}", format.label(), source, destination),
-    ) {
+    if dry_run_skip(archetect, &format!("{} {} -> {}", format.label(), source, destination)) {
         return Ok(());
     }
 
@@ -823,11 +804,7 @@ fn emit_archive(
     let output_path = Utf8PathBuf::from(format!("{}/{}", destination_root, destination));
 
     let root = source_path.file_name().ok_or_else(|| {
-        LuaError::RuntimeError(format!(
-            "{}: source '{}' has no directory name",
-            format.label(),
-            source
-        ))
+        LuaError::RuntimeError(format!("{}: source '{}' has no directory name", format.label(), source))
     })?;
 
     let entries = archetect.archive_entries_under(&source_path);
@@ -885,11 +862,7 @@ fn emit_archive(
     Ok(())
 }
 
-fn create_archive_module(
-    lua: &Lua,
-    archetect: &crate::Archetect,
-    render_context: &RenderContext,
-) -> LuaResult<Table> {
+fn create_archive_module(lua: &Lua, archetect: &crate::Archetect, render_context: &RenderContext) -> LuaResult<Table> {
     let module = lua.create_table()?;
     let destination_root = render_context.destination().to_string();
 
@@ -914,8 +887,7 @@ fn create_archive_module(
 // --- model module ---
 
 use archetect_aml::{
-    BoundarySlice, CaseVariants, ExpandedEntity, ExpandedField, ModelBuilder,
-    ResolvedModel, RemoteReference,
+    BoundarySlice, CaseVariants, ExpandedEntity, ExpandedField, ModelBuilder, RemoteReference, ResolvedModel,
 };
 
 /// Wrapper for ResolvedModel exposed as Lua userdata.
@@ -923,21 +895,17 @@ struct LuaModel(ResolvedModel);
 
 impl UserData for LuaModel {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        methods.add_method("entity", |lua, this, name: String| {
-            match this.0.entity(&name) {
-                Some(entity) => {
-                    let expanded = this.0.expand_entity(entity);
-                    expanded_entity_to_lua(lua, &expanded)
-                }
-                None => Ok(mlua::Value::Nil),
+        methods.add_method("entity", |lua, this, name: String| match this.0.entity(&name) {
+            Some(entity) => {
+                let expanded = this.0.expand_entity(entity);
+                expanded_entity_to_lua(lua, &expanded)
             }
+            None => Ok(mlua::Value::Nil),
         });
 
-        methods.add_method("boundary", |lua, this, name: String| {
-            match this.0.boundary(&name) {
-                Some(b) => boundary_to_lua(lua, b),
-                None => Ok(mlua::Value::Nil),
-            }
+        methods.add_method("boundary", |lua, this, name: String| match this.0.boundary(&name) {
+            Some(b) => boundary_to_lua(lua, b),
+            None => Ok(mlua::Value::Nil),
         });
 
         methods.add_method("all_boundaries", |lua, this, ()| {
@@ -993,11 +961,9 @@ impl UserData for LuaModel {
             Ok(mlua::Value::Table(table))
         });
 
-        methods.add_method("slice", |lua, this, name: String| {
-            match this.0.slice(&name) {
-                Some(slice) => slice_to_lua(lua, &slice),
-                None => Err(LuaError::RuntimeError(format!("Unknown boundary: {}", name))),
-            }
+        methods.add_method("slice", |lua, this, name: String| match this.0.slice(&name) {
+            Some(slice) => slice_to_lua(lua, &slice),
+            None => Err(LuaError::RuntimeError(format!("Unknown boundary: {}", name))),
         });
 
         methods.add_method("org_solution", |lua, this, ()| {
@@ -1035,28 +1001,42 @@ impl UserData for LuaModelBuilder {
         });
 
         // add_field(entity, field_name, type_string)
-        methods.add_method("add_field", |_, this, (entity, field_name, field_type): (String, String, String)| {
-            this.0.borrow_mut().add_simple_field(&entity, field_name, field_type);
-            Ok(())
-        });
+        methods.add_method(
+            "add_field",
+            |_, this, (entity, field_name, field_type): (String, String, String)| {
+                this.0.borrow_mut().add_simple_field(&entity, field_name, field_type);
+                Ok(())
+            },
+        );
 
         // add_relation(entity, field_name, target_entity, relation, required)
-        methods.add_method("add_relation", |_, this, (entity, field_name, target, relation, required): (String, String, String, String, bool)| {
-            this.0.borrow_mut().add_relation_field(&entity, field_name, target, relation, required);
-            Ok(())
-        });
+        methods.add_method(
+            "add_relation",
+            |_, this, (entity, field_name, target, relation, required): (String, String, String, String, bool)| {
+                this.0
+                    .borrow_mut()
+                    .add_relation_field(&entity, field_name, target, relation, required);
+                Ok(())
+            },
+        );
 
         // add_boundary(name, type, owns_list)
-        methods.add_method("add_boundary", |_, this, (name, btype, owns): (String, String, Vec<String>)| {
-            this.0.borrow_mut().add_boundary(name, btype, owns);
-            Ok(())
-        });
+        methods.add_method(
+            "add_boundary",
+            |_, this, (name, btype, owns): (String, String, Vec<String>)| {
+                this.0.borrow_mut().add_boundary(name, btype, owns);
+                Ok(())
+            },
+        );
 
         // add_interface(from, to, style)
-        methods.add_method("add_interface", |_, this, (from, to, style): (String, String, String)| {
-            this.0.borrow_mut().add_interface(from, to, style);
-            Ok(())
-        });
+        methods.add_method(
+            "add_interface",
+            |_, this, (from, to, style): (String, String, String)| {
+                this.0.borrow_mut().add_interface(from, to, style);
+                Ok(())
+            },
+        );
 
         // build() → LuaModel
         methods.add_method("build", |_, this, ()| {
@@ -1092,9 +1072,7 @@ fn create_model_module(lua: &Lua) -> LuaResult<Table> {
     // model.builder() → LuaModelBuilder
     module.set(
         "builder",
-        lua.create_function(|_, ()| {
-            Ok(LuaModelBuilder(std::cell::RefCell::new(ModelBuilder::new())))
-        })?,
+        lua.create_function(|_, ()| Ok(LuaModelBuilder(std::cell::RefCell::new(ModelBuilder::new()))))?,
     )?;
 
     // model.from_context(context) → LuaModel
@@ -1122,7 +1100,7 @@ fn create_model_module(lua: &Lua) -> LuaResult<Table> {
             }
 
             Err(LuaError::RuntimeError(
-                "model.from_context: no 'model_path' or 'model_yaml' found in context answers".to_string()
+                "model.from_context: no 'model_path' or 'model_yaml' found in context answers".to_string(),
             ))
         })?,
     )?;
@@ -1131,11 +1109,7 @@ fn create_model_module(lua: &Lua) -> LuaResult<Table> {
 }
 
 /// Helper to get a string value from Context data.
-fn get_context_string(
-    context: &super::context::Context,
-    lua: &Lua,
-    key: &str,
-) -> LuaResult<Option<String>> {
+fn get_context_string(context: &super::context::Context, lua: &Lua, key: &str) -> LuaResult<Option<String>> {
     let table = context.to_lua_table(lua)?;
     match table.get::<mlua::Value>(key)? {
         mlua::Value::String(s) => Ok(Some(s.to_string_lossy().to_string())),

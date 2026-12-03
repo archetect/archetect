@@ -1,6 +1,6 @@
 use crate::commands::prompt_info::PromptInfo;
-use serde::{Deserialize, Serialize};
 use crate::PromptInfoLengthRestrictions;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct IntPromptInfo {
@@ -74,7 +74,7 @@ impl IntPromptInfo {
     pub fn new<M: Into<String>, K: AsRef<str>>(message: M, key: Option<K>) -> Self {
         IntPromptInfo {
             message: message.into(),
-            key: key.map(|v|v.as_ref().to_string()),
+            key: key.map(|v| v.as_ref().to_string()),
             default: Default::default(),
             min: Default::default(),
             max: Default::default(),

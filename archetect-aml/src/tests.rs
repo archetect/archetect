@@ -207,7 +207,11 @@ mod tests {
         let expanded = model.expand_entity(order);
 
         assert!(!expanded.relations.is_empty());
-        let customer_rel = expanded.relations.iter().find(|r| r.target_entity.as_deref() == Some("Customer")).unwrap();
+        let customer_rel = expanded
+            .relations
+            .iter()
+            .find(|r| r.target_entity.as_deref() == Some("Customer"))
+            .unwrap();
         assert!(customer_rel.target.is_some());
         assert_eq!(customer_rel.target.as_ref().unwrap().pascal, "Customer");
     }

@@ -259,11 +259,7 @@ pub fn resolve(
 /// atomic on git's side; any read error simply declines the lane), and the tree it leases is
 /// immutable by construction. `None` when the cache cannot answer — absent mirror, unknown ref,
 /// unmaterialized tree — and the caller falls back to the blocking path.
-fn resolve_stale(
-    sources_dir: &Utf8Path,
-    trees_root: &Utf8Path,
-    gitref: Option<&str>,
-) -> Option<ResolvedSource> {
+fn resolve_stale(sources_dir: &Utf8Path, trees_root: &Utf8Path, gitref: Option<&str>) -> Option<ResolvedSource> {
     let repo = Repository::open_bare(sources_dir.as_std_path()).ok()?;
     let tracked = gitref.and_then(|g| Some((tracked_oid(&repo, sources_dir, &slug_for(gitref))?, g.to_string())));
     let (oid, resolved_ref) = match tracked {
@@ -986,9 +982,7 @@ fn is_immutable(pin: RefPin, repo: &Repository, gitref: Option<&str>) -> bool {
         RefPin::Infer => match gitref {
             None => false,
             Some(g) => {
-                !is_tag(repo, g)
-                    && !is_branch(repo, g)
-                    && repo.revparse_single(&format!("{g}^{{commit}}")).is_ok()
+                !is_tag(repo, g) && !is_branch(repo, g) && repo.revparse_single(&format!("{g}^{{commit}}")).is_ok()
             }
         },
     }

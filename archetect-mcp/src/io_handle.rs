@@ -13,10 +13,7 @@ pub struct McpScriptIoHandle {
 }
 
 impl McpScriptIoHandle {
-    pub fn new(
-        script_tx: Sender<ScriptMessage>,
-        client_rx: Receiver<ClientMessage>,
-    ) -> Self {
+    pub fn new(script_tx: Sender<ScriptMessage>, client_rx: Receiver<ClientMessage>) -> Self {
         Self {
             script_tx,
             client_rx: Arc::new(Mutex::new(client_rx)),

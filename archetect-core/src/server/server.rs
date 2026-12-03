@@ -76,10 +76,7 @@ impl ArchetectServerBuilder {
         let listener = TcpListener::bind((self.host.as_str(), self.port))
             .await
             .map_err(|err| {
-                ArchetectError::ServerError(format!(
-                    "Failed to bind to {}:{}: {}",
-                    self.host, self.port, err
-                ))
+                ArchetectError::ServerError(format!("Failed to bind to {}:{}: {}", self.host, self.port, err))
             })?;
         let addr = listener.local_addr()?;
 
@@ -148,18 +145,12 @@ impl ArchetectServer {
         if let Some(tls) = &self.tls {
             server_builder = server_builder
                 .tls_config(build_server_tls_config(tls)?)
-                .map_err(|err| {
-                    ArchetectError::ServerError(format!("Failed to apply TLS config: {}", err))
-                })?;
+                .map_err(|err| ArchetectError::ServerError(format!("Failed to apply TLS config: {}", err)))?;
             tracing::info!(
                 "TLS enabled (cert: {}, key: {}{})",
                 tls.cert_path.display(),
                 tls.key_path.display(),
-                if tls.client_ca_path.is_some() {
-                    ", mTLS"
-                } else {
-                    ""
-                }
+                if tls.client_ca_path.is_some() { ", mTLS" } else { "" }
             );
         }
 
@@ -203,11 +194,7 @@ fn build_server_tls_config(tls: &TlsConfig) -> Result<ServerTlsConfig, Archetect
         ))
     })?;
     let key = fs::read(&tls.key_path).map_err(|err| {
-        ArchetectError::ServerError(format!(
-            "Failed to read TLS key '{}': {}",
-            tls.key_path.display(),
-            err
-        ))
+        ArchetectError::ServerError(format!("Failed to read TLS key '{}': {}", tls.key_path.display(), err))
     })?;
 
     let identity = Identity::from_pem(cert, key);

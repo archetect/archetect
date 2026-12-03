@@ -18,8 +18,7 @@ pub fn parse_yaml(yaml: &str) -> Result<ResolvedModel, serde_yaml::Error> {
 
 /// Load and parse an AML model from a file path.
 pub fn load_file(path: &Path) -> Result<ResolvedModel, AmlError> {
-    let contents = std::fs::read_to_string(path)
-        .map_err(|e| AmlError::Io(path.to_string_lossy().to_string(), e))?;
+    let contents = std::fs::read_to_string(path).map_err(|e| AmlError::Io(path.to_string_lossy().to_string(), e))?;
     parse_yaml(&contents).map_err(AmlError::Parse)
 }
 

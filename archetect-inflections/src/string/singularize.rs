@@ -1,5 +1,5 @@
-use std::sync::OnceLock;
 use regex::Regex;
+use std::sync::OnceLock;
 
 use crate::string::constants::UNACCONTABLE_WORDS;
 
@@ -108,37 +108,48 @@ pub fn to_singular(non_singular_string: &str) -> String {
 
 fn patterns() -> &'static Vec<(Regex, &'static str)> {
     static REGEX: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();
-    REGEX.get_or_init(||vec![
-        (r"(\w*)s$", ""),
-                                     (r"(\w*(ss))$", ""),
-                                     (r"(\w*(n))ews$", "ews"),
-                                     (r"(\w*(o))es$", ""),
-                                     (r"(\w*([ti]))a$", "um"),
-                                     (
-                                         r"(\w*((a)naly|(b)a|(d)iagno|(p)arenthe|(p)rogno|(s)ynop|(t)he))(sis|ses)$",
-                                         "sis",
-                                     ),
-                                     (r"(^analy)(sis|ses)$", "sis"),
-                                     (r"(\w*([^f]))ves$", "fe"),
-                                     (r"(\w*(hive))s$", ""),
-                                     (r"(\w*(tive))s$", ""),
-                                     (r"(\w*([lr]))ves$", "f"),
-                                     (r"(\w*([^aeiouy]|qu))ies$", "y"),
-                                     (r"(\w*(s))eries$", "eries"),
-                                     (r"(\w*(m))ovies$", "ovie"),
-                                     (r"(\w*(x|ch|ss|sh))es$", ""),
-                                     (r"(\w*(m|l))ice$", "ouse"),
-                                     (r"(\w*(bus))(es)?$", ""),
-                                     (r"(\w*(shoe))s$", ""),
-                                     (r"(\w*(cris|test))(is|es)$", "is"),
-                                     (r"^(a)x[ie]s$", "xis"),
-                                     (r"(\w*(octop|vir))(us|i)$", "us"),
-                                     (r"(\w*(alias|status))(es)?$", ""),
-                                     (r"^(ox)en", ""),
-                                     (r"(\w*(vert|ind))ices$", "ex"),
-                                     (r"(\w*(matr))ices$", "ix"),
-                                     (r"(\w*(quiz))zes$", ""),
-                                     (r"(\w*(database))s$", ""),].into_iter().map(|(rule, replace)| {(Regex::new(rule).expect("static singularization rule is a valid regex"), replace)}).collect())
+    REGEX.get_or_init(|| {
+        vec![
+            (r"(\w*)s$", ""),
+            (r"(\w*(ss))$", ""),
+            (r"(\w*(n))ews$", "ews"),
+            (r"(\w*(o))es$", ""),
+            (r"(\w*([ti]))a$", "um"),
+            (
+                r"(\w*((a)naly|(b)a|(d)iagno|(p)arenthe|(p)rogno|(s)ynop|(t)he))(sis|ses)$",
+                "sis",
+            ),
+            (r"(^analy)(sis|ses)$", "sis"),
+            (r"(\w*([^f]))ves$", "fe"),
+            (r"(\w*(hive))s$", ""),
+            (r"(\w*(tive))s$", ""),
+            (r"(\w*([lr]))ves$", "f"),
+            (r"(\w*([^aeiouy]|qu))ies$", "y"),
+            (r"(\w*(s))eries$", "eries"),
+            (r"(\w*(m))ovies$", "ovie"),
+            (r"(\w*(x|ch|ss|sh))es$", ""),
+            (r"(\w*(m|l))ice$", "ouse"),
+            (r"(\w*(bus))(es)?$", ""),
+            (r"(\w*(shoe))s$", ""),
+            (r"(\w*(cris|test))(is|es)$", "is"),
+            (r"^(a)x[ie]s$", "xis"),
+            (r"(\w*(octop|vir))(us|i)$", "us"),
+            (r"(\w*(alias|status))(es)?$", ""),
+            (r"^(ox)en", ""),
+            (r"(\w*(vert|ind))ices$", "ex"),
+            (r"(\w*(matr))ices$", "ix"),
+            (r"(\w*(quiz))zes$", ""),
+            (r"(\w*(database))s$", ""),
+        ]
+        .into_iter()
+        .map(|(rule, replace)| {
+            (
+                Regex::new(rule).expect("static singularization rule is a valid regex"),
+                replace,
+            )
+        })
+        .collect()
+    })
 }
 
 #[test]

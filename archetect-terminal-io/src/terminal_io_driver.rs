@@ -4,7 +4,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use log::{debug, error, info, trace, warn};
 
 use crate::list_prompt_handler::handle_list_prompt;
-use archetect_api::{ScriptMessage, ClientMessage, IoError, ScriptIoHandle};
+use archetect_api::{ClientMessage, IoError, ScriptIoHandle, ScriptMessage};
 
 use crate::bool_prompt_handler::handle_prompt_bool;
 use crate::editor_prompt_info::handle_editor_prompt;

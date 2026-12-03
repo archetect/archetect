@@ -1,6 +1,11 @@
-use archetect_api::{ClientMessage, PromptInfo};
-use ArchetypeScriptError::{AnswerNotOptional, AnswerTypeError, AnswerValidationError, DefaultTypeError, DefaultValidationError, HeadlessNoAnswer, InvalidPromptSetting, KeyedAnswerNotOptional, KeyedAnswerTypeError, KeyedAnswerValidationError, KeyedDefaultTypeError, KeyedDefaultValidationError, KeyedHeadlessNoAnswer, KeyedInvalidPromptSetting, KeyedUnexpectedPromptResponse, PromptError, UnexpectedPromptResponse};
 use crate::errors::ArchetypeScriptError::KeyedInvalidSetSetting;
+use archetect_api::{ClientMessage, PromptInfo};
+use ArchetypeScriptError::{
+    AnswerNotOptional, AnswerTypeError, AnswerValidationError, DefaultTypeError, DefaultValidationError,
+    HeadlessNoAnswer, InvalidPromptSetting, KeyedAnswerNotOptional, KeyedAnswerTypeError, KeyedAnswerValidationError,
+    KeyedDefaultTypeError, KeyedDefaultValidationError, KeyedHeadlessNoAnswer, KeyedInvalidPromptSetting,
+    KeyedUnexpectedPromptResponse, PromptError, UnexpectedPromptResponse,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ArchetypeScriptError {
@@ -86,9 +91,7 @@ pub enum ArchetypeScriptError {
     #[error("{0}")]
     PromptError(String),
     #[error("When supplying a destination to a 'render', the destination must be either a String or a Path, but '{actual}' was provided")]
-    RenderDestinationTypeError {
-        actual: String,
-    },
+    RenderDestinationTypeError { actual: String },
     #[error("The '{prompt}' prompt expects {expected}, but received {actual}")]
     UnexpectedPromptResponse {
         prompt: String,
@@ -103,29 +106,17 @@ pub enum ArchetypeScriptError {
         key: String,
     },
     #[error("The path '{path}' contains path manipulation patterns, which are not allowed. Rendering and other file operations are restricted to the destination directory")]
-    PathManipulationError {
-        path: String,
-    },
+    PathManipulationError { path: String },
     #[error("The path '{path}' was not found")]
-    PathNotFound {
-        path: String,
-    },
+    PathNotFound { path: String },
     #[error("The path '{path}' is not a directory")]
-    NotADirectory {
-        path: String,
-    },
+    NotADirectory { path: String },
     #[error("Archive operation failed: {message}")]
-    ArchiveError {
-        message: String,
-    },
+    ArchiveError { message: String },
     #[error("I/O operation failed: {message}")]
-    IoError {
-        message: String,
-    },
+    IoError { message: String },
     #[error("Git operation failed: {message}")]
-    GitError {
-        message: String,
-    }
+    GitError { message: String },
 }
 
 impl ArchetypeScriptError {
@@ -330,11 +321,7 @@ impl ArchetypeScriptError {
         }
     }
 
-    pub fn unexpected_prompt_response<'a, P, E>(
-        prompt: &P,
-        expected: E,
-        actual: ClientMessage,
-    ) -> ArchetypeScriptError
+    pub fn unexpected_prompt_response<'a, P, E>(prompt: &P, expected: E, actual: ClientMessage) -> ArchetypeScriptError
     where
         P: PromptInfo,
         E: Into<String>,

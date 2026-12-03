@@ -19,12 +19,7 @@ use crate::errors::ArchetypeError;
 /// overrides). The `archetect.yaml` and `archetect.yml` variants are
 /// accepted as aliases for backwards compatibility with early v3 development
 /// but should not be used for new archetypes.
-pub const MANIFEST_FILE_NAMES: &[&str] = &[
-    "archetype.yaml",
-    "archetype.yml",
-    "archetect.yaml",
-    "archetect.yml",
-];
+pub const MANIFEST_FILE_NAMES: &[&str] = &["archetype.yaml", "archetype.yml", "archetect.yaml", "archetect.yml"];
 
 /// The REMOVED declared-interface forms. A manifest carrying one is a
 /// hard error: the prompts are the interface, and `archetect interface`
@@ -165,9 +160,7 @@ impl CatalogEntry {
 
     /// Get the display description, falling back to the entry name.
     pub fn display_description(&self, name: &str) -> String {
-        self.description
-            .clone()
-            .unwrap_or_else(|| name.to_string())
+        self.description.clone().unwrap_or_else(|| name.to_string())
     }
 
     /// Validate that the three "kind" fields (source, catalog, server) are
@@ -221,8 +214,12 @@ impl Manifest {
         }
 
         let config = fs::read_to_string(&path)?;
-        let mut manifest = serde_yaml::from_str::<Manifest>(&config)
-            .map_err(|source| ArchetypeError::ArchetypeManifestSyntaxError { path: path.clone(), source })?;
+        let mut manifest = serde_yaml::from_str::<Manifest>(&config).map_err(|source| {
+            ArchetypeError::ArchetypeManifestSyntaxError {
+                path: path.clone(),
+                source,
+            }
+        })?;
 
         // The declared interface was REMOVED after the derived interface
         // shipped (docs/plans/dynamic-interface.md): a declaration is a
@@ -252,10 +249,7 @@ impl Manifest {
 
     /// True if this manifest has catalog entries.
     pub fn has_catalog(&self) -> bool {
-        self.catalog
-            .as_ref()
-            .map(|c| !c.is_empty())
-            .unwrap_or(false)
+        self.catalog.as_ref().map(|c| !c.is_empty()).unwrap_or(false)
     }
 
     /// Get the catalog entries, if any.
@@ -377,7 +371,10 @@ mod tests {
         // frontends is a delegate (leaf pointing to another archetype)
         let frontends = &catalog["frontends"];
         assert!(frontends.is_leaf());
-        assert_eq!(frontends.source.as_deref(), Some("git@github.com:org/catalog-frontends.git"));
+        assert_eq!(
+            frontends.source.as_deref(),
+            Some("git@github.com:org/catalog-frontends.git")
+        );
     }
 
     #[test]

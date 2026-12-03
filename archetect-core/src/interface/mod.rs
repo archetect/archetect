@@ -122,8 +122,7 @@ impl InterfaceNode {
 
     /// Same slot for merge purposes: same kind, same key.
     fn same_slot_as(&self, other: &InterfaceNode) -> bool {
-        self.key() == other.key()
-            && std::mem::discriminant(self) == std::mem::discriminant(other)
+        self.key() == other.key() && std::mem::discriminant(self) == std::mem::discriminant(other)
     }
 }
 
@@ -160,10 +159,7 @@ fn build_layout(events: &[ProbeEvent]) -> Vec<InterfaceNode> {
                 }
             }
             ProbeEvent::Prompt(envelope) => {
-                let key = envelope
-                    .key
-                    .clone()
-                    .unwrap_or_else(|| envelope.message.clone());
+                let key = envelope.key.clone().unwrap_or_else(|| envelope.message.clone());
                 place(InterfaceNode::Prompt { key }, &mut open, &mut root);
             }
         }
@@ -410,7 +406,13 @@ fn explore(
         }
     }
 
-    plan_from(&baseline, &BTreeMap::new(), &mut planned, &mut seen_overrides, &mut decisions_seen);
+    plan_from(
+        &baseline,
+        &BTreeMap::new(),
+        &mut planned,
+        &mut seen_overrides,
+        &mut decisions_seen,
+    );
     runs.push((BTreeMap::new(), baseline));
 
     let mut budget_exhausted = false;
@@ -421,7 +423,13 @@ fn explore(
         }
         let outcome = run_probe(base, layout_factory, source, options, &overrides)?;
         // New decisions discovered down this branch get their own runs.
-        plan_from(&outcome, &overrides, &mut planned, &mut seen_overrides, &mut decisions_seen);
+        plan_from(
+            &outcome,
+            &overrides,
+            &mut planned,
+            &mut seen_overrides,
+            &mut decisions_seen,
+        );
         runs.push((overrides, outcome));
     }
 
@@ -435,10 +443,7 @@ fn explore(
     let mut by_key: BTreeMap<String, (PromptEnvelope, Vec<usize>)> = BTreeMap::new();
     for (run_idx, (_, outcome)) in runs.iter().enumerate() {
         for envelope in &outcome.prompts {
-            let key = envelope
-                .key
-                .clone()
-                .unwrap_or_else(|| envelope.message.clone());
+            let key = envelope.key.clone().unwrap_or_else(|| envelope.message.clone());
             let entry = by_key.entry(key.clone()).or_insert_with(|| {
                 order.push(key.clone());
                 (envelope.clone(), Vec::new())
@@ -468,10 +473,7 @@ fn explore(
                     .filter_map(|(o, _)| o.get(decision).map(|v| v.to_string()))
                     .collect();
                 if values.len() == 1 && all_values.len() > 1 {
-                    if let Some(value) = appeared_in
-                        .iter()
-                        .find_map(|&idx| runs[idx].0.get(decision).cloned())
-                    {
+                    if let Some(value) = appeared_in.iter().find_map(|&idx| runs[idx].0.get(decision).cloned()) {
                         appears_when.push(AppearsWhen {
                             key: decision.clone(),
                             equals: value,
@@ -486,10 +488,7 @@ fn explore(
         });
     }
 
-    let mut switches: Vec<String> = runs
-        .iter()
-        .flat_map(|(_, o)| o.switches.iter().cloned())
-        .collect();
+    let mut switches: Vec<String> = runs.iter().flat_map(|(_, o)| o.switches.iter().cloned()).collect();
     switches.sort();
     switches.dedup();
 

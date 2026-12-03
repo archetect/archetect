@@ -24,11 +24,23 @@ fn test_lua_render_directory() -> Result<(), ArchetectError> {
 
     // Expect the rendered README.md file
     let file_info = harness.expect_write_file();
-    assert!(file_info.destination.contains("README.md"), "Expected README.md, got: {}", file_info.destination);
+    assert!(
+        file_info.destination.contains("README.md"),
+        "Expected README.md, got: {}",
+        file_info.destination
+    );
 
     let contents = String::from_utf8(file_info.contents).expect("Valid UTF-8");
-    assert!(contents.contains("# MyProject"), "Expected rendered project name in contents: {}", contents);
-    assert!(contents.contains("Welcome to MyProject"), "Expected welcome text in contents: {}", contents);
+    assert!(
+        contents.contains("# MyProject"),
+        "Expected rendered project name in contents: {}",
+        contents
+    );
+    assert!(
+        contents.contains("Welcome to MyProject"),
+        "Expected welcome text in contents: {}",
+        contents
+    );
 
     assert!(harness.render_succeeded());
     Ok(())

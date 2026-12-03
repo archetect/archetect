@@ -50,9 +50,7 @@ pub struct SyncScriptIoHandle {
 
 impl ScriptIoHandle for SyncScriptIoHandle {
     fn send(&self, request: ScriptMessage) -> Result<(), IoError> {
-        self.requests_tx
-            .send(request)
-            .map_err(|_| IoError::ClientDisconnected)
+        self.requests_tx.send(request).map_err(|_| IoError::ClientDisconnected)
     }
 
     fn receive(&self) -> Result<ClientMessage, IoError> {

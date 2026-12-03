@@ -80,7 +80,11 @@ impl std::fmt::Display for LibraryStagingError {
                 write!(f, "could not resolve library entry `{}`: {}", entry, detail)
             }
             Self::PathResolution { entry, detail } => {
-                write!(f, "could not resolve cached path for library entry `{}`: {}", entry, detail)
+                write!(
+                    f,
+                    "could not resolve cached path for library entry `{}`: {}",
+                    entry, detail
+                )
             }
             Self::StagingIo { entry, detail } => {
                 write!(f, "staging IO failure for library entry `{}`: {}", entry, detail)
@@ -182,11 +186,9 @@ impl LibraryStager {
 
         // Wipe-and-recreate. The staging dir is purely derived state.
         if staging_root.exists() {
-            fs::remove_dir_all(&staging_root).map_err(|e| {
-                LibraryStagingError::StagingIo {
-                    entry: "<staging-root>".to_string(),
-                    detail: format!("could not clear staging dir {}: {}", staging_root, e),
-                }
+            fs::remove_dir_all(&staging_root).map_err(|e| LibraryStagingError::StagingIo {
+                entry: "<staging-root>".to_string(),
+                detail: format!("could not clear staging dir {}: {}", staging_root, e),
             })?;
         }
 
@@ -301,23 +303,22 @@ impl LibraryStager {
     fn stage_one(
         &mut self,
         name: &str,
-        source: &str,  // already normalized — no CWD-relative paths
+        source: &str, // already normalized — no CWD-relative paths
         staging_root: &Utf8Path,
     ) -> Result<StagedLibrary, LibraryStagingError> {
         // Resolve the source via archetect's existing source layer
         // (handles git URLs, local paths, caching, etc.).
-        let resolved = self.archetect.new_source(source).map_err(|err| {
-            LibraryStagingError::SourceResolution {
+        let resolved = self
+            .archetect
+            .new_source(source)
+            .map_err(|err| LibraryStagingError::SourceResolution {
                 entry: name.to_string(),
                 detail: err.to_string(),
-            }
-        })?;
+            })?;
 
-        let resolved_path = resolved.path().map_err(|err| {
-            LibraryStagingError::PathResolution {
-                entry: name.to_string(),
-                detail: err.to_string(),
-            }
+        let resolved_path = resolved.path().map_err(|err| LibraryStagingError::PathResolution {
+            entry: name.to_string(),
+            detail: err.to_string(),
         })?;
 
         // 2. Identify the library's `lib/` and `includes/` directories on disk.
@@ -432,10 +433,7 @@ fn mount(source: &Utf8Path, target: &Utf8Path, entry_name: &str) -> Result<(), L
         std::os::unix::fs::symlink(source.as_std_path(), target.as_std_path()).map_err(|e| {
             LibraryStagingError::StagingIo {
                 entry: entry_name.to_string(),
-                detail: format!(
-                    "could not symlink {} → {}: {}",
-                    target, source, e
-                ),
+                detail: format!("could not symlink {} → {}: {}", target, source, e),
             }
         })
     }
@@ -449,11 +447,7 @@ fn mount(source: &Utf8Path, target: &Utf8Path, entry_name: &str) -> Result<(), L
 /// Recursive directory copy used as the Windows fallback when symlinks
 /// aren't available without admin privileges.
 #[cfg(windows)]
-fn copy_dir_recursive(
-    source: &Utf8Path,
-    target: &Utf8Path,
-    entry_name: &str,
-) -> Result<(), LibraryStagingError> {
+fn copy_dir_recursive(source: &Utf8Path, target: &Utf8Path, entry_name: &str) -> Result<(), LibraryStagingError> {
     fs::create_dir_all(target).map_err(|e| LibraryStagingError::StagingIo {
         entry: entry_name.to_string(),
         detail: format!("could not create {}: {}", target, e),
@@ -467,22 +461,18 @@ fn copy_dir_recursive(
             detail: format!("dir entry error in {}: {}", source, e),
         })?;
         let path = entry.path();
-        let utf8_path = Utf8PathBuf::from_path_buf(path.clone()).map_err(|_| {
-            LibraryStagingError::StagingIo {
-                entry: entry_name.to_string(),
-                detail: format!("non-UTF8 path encountered while copying {}", source),
-            }
+        let utf8_path = Utf8PathBuf::from_path_buf(path.clone()).map_err(|_| LibraryStagingError::StagingIo {
+            entry: entry_name.to_string(),
+            detail: format!("non-UTF8 path encountered while copying {}", source),
         })?;
         let file_name = utf8_path.file_name().unwrap_or_default();
         let dest = target.join(file_name);
         if path.is_dir() {
             copy_dir_recursive(&utf8_path, &dest, entry_name)?;
         } else {
-            fs::copy(&path, dest.as_std_path()).map_err(|e| {
-                LibraryStagingError::StagingIo {
-                    entry: entry_name.to_string(),
-                    detail: format!("could not copy file {}: {}", utf8_path, e),
-                }
+            fs::copy(&path, dest.as_std_path()).map_err(|e| LibraryStagingError::StagingIo {
+                entry: entry_name.to_string(),
+                detail: format!("could not copy file {}: {}", utf8_path, e),
             })?;
         }
     }
@@ -499,10 +489,7 @@ mod tests {
     fn build_archetect_and_layout() -> (TempDir, Archetect) {
         let temp = TempDir::new().unwrap();
         let layout = RootedSystemLayout::new(temp.path().to_str().unwrap()).unwrap();
-        let archetect = Archetect::builder()
-            .with_layout(layout)
-            .build()
-            .unwrap();
+        let archetect = Archetect::builder().with_layout(layout).build().unwrap();
         (temp, archetect)
     }
 
@@ -613,10 +600,7 @@ mod tests {
         fs::create_dir_all(&consumer_root).unwrap();
 
         let mut catalog = LinkedHashMap::new();
-        catalog.insert(
-            "only-lib".to_string(),
-            make_catalog_entry(lib_dir.as_str(), true),
-        );
+        catalog.insert("only-lib".to_string(), make_catalog_entry(lib_dir.as_str(), true));
 
         let mut stager = LibraryStager::new(archetect, &consumer_root);
         let staged = stager.stage(&catalog).unwrap();
@@ -637,10 +621,7 @@ mod tests {
         fs::create_dir_all(&consumer_root).unwrap();
 
         let mut catalog = LinkedHashMap::new();
-        catalog.insert(
-            "inflect".to_string(),
-            make_catalog_entry(lib_source.as_str(), true),
-        );
+        catalog.insert("inflect".to_string(), make_catalog_entry(lib_source.as_str(), true));
 
         let mut stager = LibraryStager::new(archetect, &consumer_root);
 
@@ -693,10 +674,7 @@ mod tests {
             let entries: String = deps
                 .iter()
                 .map(|(dep_name, dep_source)| {
-                    format!(
-                        "  {}:\n    source: \"{}\"\n    library: true\n",
-                        dep_name, dep_source
-                    )
+                    format!("  {}:\n    source: \"{}\"\n    library: true\n", dep_name, dep_source)
                 })
                 .collect();
             format!("catalog:\n{}", entries)
@@ -730,8 +708,10 @@ mod tests {
         let staged = stager.stage(&catalog).unwrap();
 
         assert_eq!(staged.len(), 1);
-        assert_eq!(staged[0].source_root, lib_source,
-            "source_root should point to the library's actual on-disk root");
+        assert_eq!(
+            staged[0].source_root, lib_source,
+            "source_root should point to the library's actual on-disk root"
+        );
     }
 
     #[test]
@@ -755,21 +735,34 @@ mod tests {
         let staged = stager.stage(&catalog).unwrap();
 
         // Both lib-b AND its transitive dep lib-c must be staged
-        assert_eq!(staged.len(), 2,
+        assert_eq!(
+            staged.len(),
+            2,
             "transitive dep lib-c should be staged alongside lib-b; got {:?}",
-            staged.iter().map(|l| &l.name).collect::<Vec<_>>());
+            staged.iter().map(|l| &l.name).collect::<Vec<_>>()
+        );
 
         let names: Vec<&str> = staged.iter().map(|l| l.name.as_str()).collect();
         assert!(names.contains(&"lib-b"), "lib-b should be staged");
         assert!(names.contains(&"lib-c"), "lib-c (lib-b's dep) should be staged");
 
         // Both lib dirs must be accessible on disk
-        let b_lib = staged.iter().find(|l| l.name == "lib-b").unwrap()
-            .lib_dir.as_ref().expect("lib-b should have lib_dir");
+        let b_lib = staged
+            .iter()
+            .find(|l| l.name == "lib-b")
+            .unwrap()
+            .lib_dir
+            .as_ref()
+            .expect("lib-b should have lib_dir");
         assert!(b_lib.exists(), "lib-b staging dir should exist on disk");
 
-        let c_lib = staged.iter().find(|l| l.name == "lib-c").unwrap()
-            .lib_dir.as_ref().expect("lib-c should have lib_dir");
+        let c_lib = staged
+            .iter()
+            .find(|l| l.name == "lib-c")
+            .unwrap()
+            .lib_dir
+            .as_ref()
+            .expect("lib-c should have lib_dir");
         assert!(c_lib.exists(), "lib-c staging dir should exist on disk");
     }
 
@@ -795,9 +788,12 @@ mod tests {
         let staged = stager.stage(&catalog).unwrap();
 
         // lib-b, lib-d, and lib-c — lib-c should appear exactly once
-        assert_eq!(staged.len(), 3,
+        assert_eq!(
+            staged.len(),
+            3,
             "lib-c should be staged once despite being a dep of both lib-b and lib-d; got {:?}",
-            staged.iter().map(|l| &l.name).collect::<Vec<_>>());
+            staged.iter().map(|l| &l.name).collect::<Vec<_>>()
+        );
 
         let c_count = staged.iter().filter(|l| l.name == "lib-c").count();
         assert_eq!(c_count, 1, "lib-c should appear exactly once in staged list");
@@ -845,7 +841,10 @@ mod tests {
         let mut stager = LibraryStager::new(archetect, &consumer_root);
         // Must complete without hanging or stack overflowing
         let result = stager.stage(&catalog);
-        assert!(result.is_ok(), "circular deps should not cause an error or infinite loop");
+        assert!(
+            result.is_ok(),
+            "circular deps should not cause an error or infinite loop"
+        );
 
         // lib-b should have been staged as lib-a's dep, but lib-a's back-edge
         // to lib-b should be skipped via the visited set

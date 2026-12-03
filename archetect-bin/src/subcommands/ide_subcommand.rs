@@ -99,7 +99,10 @@ fn maybe_manage_luarc(annotations_dir: &Path, manage: Manage) -> Result<(), Arch
         // A file we wrote can be refreshed even under Auto; a foreign file is left with a hint.
         (Some(text), Manage::Auto) => {
             if luarc_is_ours(&text) {
-                (Some(merge_luarc(&text, &entry, &annotations_root, &luarc_path)?), "Updated")
+                (
+                    Some(merge_luarc(&text, &entry, &annotations_root, &luarc_path)?),
+                    "Updated",
+                )
             } else if luarc_has_entry(&text, &entry) {
                 (None, "")
             } else {
@@ -114,7 +117,10 @@ fn maybe_manage_luarc(annotations_dir: &Path, manage: Manage) -> Result<(), Arch
             if luarc_has_entry(&text, &entry) && luarc_runtime_set(&text) {
                 (None, "")
             } else {
-                (Some(merge_luarc(&text, &entry, &annotations_root, &luarc_path)?), "Updated")
+                (
+                    Some(merge_luarc(&text, &entry, &annotations_root, &luarc_path)?),
+                    "Updated",
+                )
             }
         }
         (Some(_), Manage::Never) => unreachable!("Never handled above"),
@@ -256,10 +262,19 @@ mod tests {
         );
         let merged = merge_luarc(&existing, ARCH, ARCH, Path::new(".luarc.json")).unwrap();
         let entries = lib(&merged);
-        assert!(entries.contains(&PROVA.to_string()), "foreign entry was dropped: {entries:?}");
-        assert!(entries.contains(&ARCH.to_string()), "our entry was not added: {entries:?}");
+        assert!(
+            entries.contains(&PROVA.to_string()),
+            "foreign entry was dropped: {entries:?}"
+        );
+        assert!(
+            entries.contains(&ARCH.to_string()),
+            "our entry was not added: {entries:?}"
+        );
         let doc: Value = serde_json::from_str(&merged).unwrap();
-        assert_eq!(doc["runtime.version"], "Lua 5.3", "user's runtime.version was overridden");
+        assert_eq!(
+            doc["runtime.version"], "Lua 5.3",
+            "user's runtime.version was overridden"
+        );
         assert_eq!(doc["diagnostics.globals"][0], "vim", "a foreign key was lost");
     }
 
@@ -277,7 +292,10 @@ mod tests {
         let merged = merge_luarc(&existing, ARCH, ARCH, Path::new(".luarc.json")).unwrap();
         let entries = lib(&merged);
         assert!(!entries.contains(&stale), "our stale entry survived: {entries:?}");
-        assert!(entries.contains(&PROVA.to_string()), "foreign entry was swept: {entries:?}");
+        assert!(
+            entries.contains(&PROVA.to_string()),
+            "foreign entry was swept: {entries:?}"
+        );
         assert!(entries.contains(&ARCH.to_string()));
     }
 

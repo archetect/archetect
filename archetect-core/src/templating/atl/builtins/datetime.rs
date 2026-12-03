@@ -16,30 +16,18 @@ use chrono::{Datelike, Local, NaiveDate, TimeZone, Utc};
 use mlua::{Error as LuaError, Lua, Result as LuaResult, Table};
 
 pub fn register(lua: &Lua, filters: &Table) -> LuaResult<()> {
-    filters.set(
-        "now",
-        lua.create_function(|_, ()| Ok(Local::now().to_rfc3339()))?,
-    )?;
+    filters.set("now", lua.create_function(|_, ()| Ok(Local::now().to_rfc3339()))?)?;
 
-    filters.set(
-        "now_utc",
-        lua.create_function(|_, ()| Ok(Utc::now().to_rfc3339()))?,
-    )?;
+    filters.set("now_utc", lua.create_function(|_, ()| Ok(Utc::now().to_rfc3339()))?)?;
 
     filters.set(
         "today",
         lua.create_function(|_, ()| Ok(Local::now().date_naive().format("%Y-%m-%d").to_string()))?,
     )?;
 
-    filters.set(
-        "year",
-        lua.create_function(|_, ()| Ok(Local::now().year() as i64))?,
-    )?;
+    filters.set("year", lua.create_function(|_, ()| Ok(Local::now().year() as i64))?)?;
 
-    filters.set(
-        "timestamp",
-        lua.create_function(|_, ()| Ok(Utc::now().timestamp()))?,
-    )?;
+    filters.set("timestamp", lua.create_function(|_, ()| Ok(Utc::now().timestamp()))?)?;
 
     // date(value, format) — format an RFC3339 datetime string OR a YYYY-MM-DD
     // date string with the given strftime-style format. The most common use

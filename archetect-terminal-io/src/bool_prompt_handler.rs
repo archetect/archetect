@@ -58,23 +58,23 @@ pub fn handle_prompt_bool(prompt_info: BoolPromptInfo, responses: &dyn Responder
     }
 }
 
-fn get_boolean<K: AsRef<str>>(
-    value: &str,
-    prompt: &str,
-    key: Option<K>,
-    source: ValueSource,
-) -> Result<bool, String> {
+fn get_boolean<K: AsRef<str>>(value: &str, prompt: &str, key: Option<K>, source: ValueSource) -> Result<bool, String> {
     match value.to_lowercase().as_str() {
         "y" | "yes" | "t" | "true" => Ok(true),
         "n" | "no" | "f" | "false" => Ok(false),
         _ => Err(match key {
             Some(key) => format!(
                 "'{}' was provided as {} to prompt: '{}' with Key: '{}', but must resemble a boolean",
-                value, source.description(), prompt, key.as_ref(),
+                value,
+                source.description(),
+                prompt,
+                key.as_ref(),
             ),
             None => format!(
                 "'{}' was provided as {} to prompt: '{}', but must resemble a boolean",
-                value, source.description(), prompt,
+                value,
+                source.description(),
+                prompt,
             ),
         }),
     }

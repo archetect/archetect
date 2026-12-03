@@ -5,7 +5,7 @@
 //! universally accepted on Windows tooling. Authors who need OS-native
 //! semantics can fall back to raw Lua.
 
-use mlua::{Lua, Result as LuaResult, Table, Variadic, Value};
+use mlua::{Lua, Result as LuaResult, Table, Value, Variadic};
 
 pub fn register(lua: &Lua, filters: &Table) -> LuaResult<()> {
     // path_join(a, b, c, ...) — join path segments with `/`, collapsing
@@ -71,11 +71,7 @@ pub fn register(lua: &Lua, filters: &Table) -> LuaResult<()> {
                 None => p.as_str(),
             };
             // Leading dots (e.g. ".gitignore") are not extensions
-            let dot = base
-                .char_indices()
-                .skip(1)
-                .filter(|(_, c)| *c == '.')
-                .last();
+            let dot = base.char_indices().skip(1).filter(|(_, c)| *c == '.').last();
             Ok(match dot {
                 Some((idx, _)) => base[idx..].to_string(),
                 None => String::new(),

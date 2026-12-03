@@ -234,9 +234,9 @@ impl Field {
                     unique: unique.unwrap_or(false),
                     key: key.unwrap_or(is_id),
                     default: default.clone(),
-                    auto: auto.clone().or_else(|| {
-                        if is_id { Some("create".to_string()) } else { None }
-                    }),
+                    auto: auto
+                        .clone()
+                        .or_else(|| if is_id { Some("create".to_string()) } else { None }),
                     format: format.clone(),
                     is_relation,
                     entity: entity.clone(),

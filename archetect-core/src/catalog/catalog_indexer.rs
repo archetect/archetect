@@ -13,9 +13,9 @@ use std::collections::HashSet;
 use linked_hash_map::LinkedHashMap;
 use log::{debug, warn};
 
-use crate::Archetect;
 use crate::catalog::catalog_index::{CatalogIndex, IndexEntry, IndexEntryKind, RemoteEntryInfo};
 use crate::manifest::{CatalogEntry, CatalogEntryServer, Manifest};
+use crate::Archetect;
 
 /// Recursively builds a `CatalogIndex` by resolving catalog entry sources
 /// and expanding sub-catalogs into the tree.
@@ -40,10 +40,7 @@ impl CatalogIndexer {
 
     fn remote_runtime(&mut self) -> Option<&tokio::runtime::Runtime> {
         if self.remote_runtime.is_none() {
-            match tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
+            match tokio::runtime::Builder::new_current_thread().enable_all().build() {
                 Ok(rt) => self.remote_runtime = Some(rt),
                 Err(err) => {
                     warn!("failed to create tokio runtime for remote catalog fetch: {}", err);
@@ -69,23 +66,14 @@ impl CatalogIndexer {
         CatalogIndex::from_entries(entries)
     }
 
-    fn build_entries(
-        &mut self,
-        entries: &LinkedHashMap<String, CatalogEntry>,
-        prefix: &str,
-    ) -> Vec<IndexEntry> {
+    fn build_entries(&mut self, entries: &LinkedHashMap<String, CatalogEntry>, prefix: &str) -> Vec<IndexEntry> {
         entries
             .iter()
             .map(|(name, entry)| self.build_entry(name, entry, prefix))
             .collect()
     }
 
-    fn build_entry(
-        &mut self,
-        name: &str,
-        entry: &CatalogEntry,
-        prefix: &str,
-    ) -> IndexEntry {
+    fn build_entry(&mut self, name: &str, entry: &CatalogEntry, prefix: &str) -> IndexEntry {
         let path = if prefix.is_empty() {
             name.to_owned()
         } else {
@@ -101,10 +89,7 @@ impl CatalogIndexer {
             // up as a federation root so users can see its presence, but
             // its children stay empty.
             let children = if self.archetect.is_offline() {
-                debug!(
-                    "offline mode — skipping remote catalog fetch from {}",
-                    server.endpoint
-                );
+                debug!("offline mode — skipping remote catalog fetch from {}", server.endpoint);
                 Vec::new()
             } else {
                 self.fetch_remote_children(server, &path).unwrap_or_else(|err| {
@@ -196,17 +181,12 @@ impl CatalogIndexer {
             is_archetype: false,
             show: entry.show,
             remote: None,
-            }
+        }
     }
 
     /// Try to resolve a source, load its manifest, and return metadata + child entries.
     /// Returns `None` if resolution fails or the source was already visited.
-    fn try_expand_source(
-        &mut self,
-        name: &str,
-        source: &str,
-        path_prefix: &str,
-    ) -> Option<ExpandedSource> {
+    fn try_expand_source(&mut self, name: &str, source: &str, path_prefix: &str) -> Option<ExpandedSource> {
         if !self.visited.insert(source.to_owned()) {
             debug!("Already visited '{}' ({}), skipping expansion", name, source);
             return None;
@@ -245,10 +225,7 @@ impl CatalogIndexer {
                 // Child sources may be relative to the catalog they're
                 // declared in — normalize against the resolved catalog root
                 // so the index resolves them from any CWD.
-                let normalized = crate::catalog::dispatch::normalize_catalog_sources(
-                    &resolved_path,
-                    child_entries,
-                );
+                let normalized = crate::catalog::dispatch::normalize_catalog_sources(&resolved_path, child_entries);
                 self.build_entries(&normalized, path_prefix)
             }
             None => Vec::new(),
@@ -291,9 +268,7 @@ impl CatalogIndexer {
                 .await
                 .map_err(|e| anyhow::anyhow!("connect {}: {}", endpoint, e))?;
             client
-                .browse_catalog(BrowseCatalogRequest {
-                    path: String::new(),
-                })
+                .browse_catalog(BrowseCatalogRequest { path: String::new() })
                 .await
                 .map_err(|e| anyhow::anyhow!("browse_catalog: {}", e))
         })?;
@@ -370,8 +345,8 @@ mod tests {
     use indoc::indoc;
     use tempfile::TempDir;
 
-    use crate::Archetect;
     use crate::system::RootedSystemLayout;
+    use crate::Archetect;
 
     use super::*;
 
@@ -383,10 +358,7 @@ mod tests {
     fn build_archetect() -> (TempDir, Archetect) {
         let temp = TempDir::new().unwrap();
         let layout = RootedSystemLayout::new(temp.path().to_str().unwrap()).unwrap();
-        let archetect = Archetect::builder()
-            .with_layout(layout)
-            .build()
-            .unwrap();
+        let archetect = Archetect::builder().with_layout(layout).build().unwrap();
         (temp, archetect)
     }
 
@@ -428,9 +400,7 @@ mod tests {
             "#},
         );
 
-        let catalog = build_config_catalog(vec![
-            ("child", "Child", Some(child_dir.as_str())),
-        ]);
+        let catalog = build_config_catalog(vec![("child", "Child", Some(child_dir.as_str()))]);
 
         let index = CatalogIndexer::new(archetect).build_index(&catalog);
 
@@ -475,9 +445,7 @@ mod tests {
             ),
         );
 
-        let catalog = build_config_catalog(vec![
-            ("services", "Backend Services", Some(sub_catalog_dir.as_str())),
-        ]);
+        let catalog = build_config_catalog(vec![("services", "Backend Services", Some(sub_catalog_dir.as_str()))]);
 
         let index = CatalogIndexer::new(archetect).build_index(&catalog);
 
@@ -545,9 +513,7 @@ mod tests {
             ),
         );
 
-        let catalog = build_config_catalog(vec![
-            ("top", "Top", Some(top_dir.as_str())),
-        ]);
+        let catalog = build_config_catalog(vec![("top", "Top", Some(top_dir.as_str()))]);
 
         let index = CatalogIndexer::new(archetect).build_index(&catalog);
 
@@ -635,9 +601,7 @@ mod tests {
     fn test_index_failed_resolution_stays_leaf() {
         let (_layout_temp, archetect) = build_archetect();
 
-        let catalog = build_config_catalog(vec![
-            ("broken", "Broken", Some("/nonexistent/path/to/archetype")),
-        ]);
+        let catalog = build_config_catalog(vec![("broken", "Broken", Some("/nonexistent/path/to/archetype"))]);
 
         let index = CatalogIndexer::new(archetect).build_index(&catalog);
 
@@ -739,9 +703,7 @@ mod tests {
             "#},
         );
 
-        let catalog = build_config_catalog(vec![
-            ("mine", "Mine", Some(catalog_dir.as_str())),
-        ]);
+        let catalog = build_config_catalog(vec![("mine", "Mine", Some(catalog_dir.as_str()))]);
 
         let index = CatalogIndexer::new(archetect).build_index(&catalog);
 
@@ -774,9 +736,7 @@ mod tests {
             "#},
         );
 
-        let catalog = build_config_catalog(vec![
-            ("grpc", "gRPC Service", Some(grpc_dir.as_str())),
-        ]);
+        let catalog = build_config_catalog(vec![("grpc", "gRPC Service", Some(grpc_dir.as_str()))]);
 
         let index = CatalogIndexer::new(archetect).build_index(&catalog);
 

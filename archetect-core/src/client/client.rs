@@ -98,9 +98,7 @@ pub fn start_remote(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .map_err(|err| {
-            ArchetectError::ServerError(format!("Failed to start Tokio runtime: {}", err))
-        })?;
+        .map_err(|err| ArchetectError::ServerError(format!("Failed to start Tokio runtime: {}", err)))?;
 
     runtime
         .block_on(start_async(render_context, endpoint, catalog_path, options))
@@ -113,8 +111,7 @@ async fn connect_with_retry(
     endpoint: String,
     options: &ClientOptions,
 ) -> anyhow::Result<ArchetectServiceClient<Channel>> {
-    let mut endpoint_builder = Endpoint::from_shared(endpoint.clone())?
-        .connect_timeout(options.connect_timeout);
+    let mut endpoint_builder = Endpoint::from_shared(endpoint.clone())?.connect_timeout(options.connect_timeout);
     if let Some(interval) = options.http2_keepalive_interval {
         endpoint_builder = endpoint_builder.http2_keep_alive_interval(interval);
     }
@@ -180,8 +177,7 @@ async fn start_async(
     });
 
     // Send Initialize message
-    let initialize =
-        create_initialize_message(render_context, catalog_path, options.capabilities.clone());
+    let initialize = create_initialize_message(render_context, catalog_path, options.capabilities.clone());
     client_tx.send(initialize).await?;
 
     // Forward ScriptMessages from gRPC stream to the client handle
@@ -219,27 +215,16 @@ fn build_client_tls_config(tls: &ClientTlsOptions) -> anyhow::Result<ClientTlsCo
     let mut config = ClientTlsConfig::new().with_enabled_roots();
 
     if let Some(ca_path) = &tls.ca_cert_path {
-        let ca_pem = fs::read(ca_path).map_err(|err| {
-            anyhow::anyhow!("Failed to read CA cert '{}': {}", ca_path.display(), err)
-        })?;
+        let ca_pem = fs::read(ca_path)
+            .map_err(|err| anyhow::anyhow!("Failed to read CA cert '{}': {}", ca_path.display(), err))?;
         config = config.ca_certificate(Certificate::from_pem(ca_pem));
     }
 
     if let (Some(cert_path), Some(key_path)) = (&tls.client_cert_path, &tls.client_key_path) {
-        let cert_pem = fs::read(cert_path).map_err(|err| {
-            anyhow::anyhow!(
-                "Failed to read client cert '{}': {}",
-                cert_path.display(),
-                err
-            )
-        })?;
-        let key_pem = fs::read(key_path).map_err(|err| {
-            anyhow::anyhow!(
-                "Failed to read client key '{}': {}",
-                key_path.display(),
-                err
-            )
-        })?;
+        let cert_pem = fs::read(cert_path)
+            .map_err(|err| anyhow::anyhow!("Failed to read client cert '{}': {}", cert_path.display(), err))?;
+        let key_pem = fs::read(key_path)
+            .map_err(|err| anyhow::anyhow!("Failed to read client key '{}': {}", key_path.display(), err))?;
         config = config.identity(Identity::from_pem(cert_pem, key_pem));
     } else if tls.client_cert_path.is_some() || tls.client_key_path.is_some() {
         return Err(anyhow::anyhow!(

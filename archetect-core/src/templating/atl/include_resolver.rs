@@ -111,21 +111,13 @@ impl IncludeResolver {
     /// Returns the file contents and the canonical path that was added to
     /// the stack. The caller is responsible for calling `pop()` after the
     /// recursive compile completes.
-    pub fn read(
-        &mut self,
-        relative: &str,
-        line: usize,
-    ) -> Result<(String, Utf8PathBuf), TemplateCompileError> {
+    pub fn read(&mut self, relative: &str, line: usize) -> Result<(String, Utf8PathBuf), TemplateCompileError> {
         let resolved = self.resolve(relative, line)?;
 
         // Cycle detection — comparing resolved paths so symlink shenanigans
         // can't sneak past.
         if self.stack.iter().any(|p| p == &resolved) {
-            let mut chain: Vec<String> = self
-                .stack
-                .iter()
-                .map(|p| p.as_str().to_string())
-                .collect();
+            let mut chain: Vec<String> = self.stack.iter().map(|p| p.as_str().to_string()).collect();
             chain.push(resolved.as_str().to_string());
             return Err(TemplateCompileError::IncludeCycle {
                 path: relative.to_string(),
@@ -133,12 +125,10 @@ impl IncludeResolver {
             });
         }
 
-        let contents = fs::read_to_string(&resolved).map_err(|err| {
-            TemplateCompileError::IncludeReadError {
-                path: relative.to_string(),
-                line,
-                detail: err.to_string(),
-            }
+        let contents = fs::read_to_string(&resolved).map_err(|err| TemplateCompileError::IncludeReadError {
+            path: relative.to_string(),
+            line,
+            detail: err.to_string(),
         })?;
 
         self.stack.push(resolved.clone());
@@ -163,11 +153,7 @@ impl IncludeResolver {
     /// For `System`-trust directories (the staging dirs built by library
     /// staging), canonicalization is allowed to escape because archetect
     /// created the symlinks itself, pointing at known library sources.
-    fn resolve(
-        &self,
-        relative: &str,
-        line: usize,
-    ) -> Result<Utf8PathBuf, TemplateCompileError> {
+    fn resolve(&self, relative: &str, line: usize) -> Result<Utf8PathBuf, TemplateCompileError> {
         if self.includes_dirs.is_empty() {
             return Err(TemplateCompileError::IncludeNotFound {
                 path: relative.to_string(),
@@ -276,10 +262,7 @@ mod tests {
         let mut resolver = IncludeResolver::single(includes);
         let err = resolver.read("missing.atl", 5).unwrap_err();
         assert!(
-            matches!(
-                err,
-                TemplateCompileError::IncludeNotFound { line: 5, .. }
-            ),
+            matches!(err, TemplateCompileError::IncludeNotFound { line: 5, .. }),
             "got {:?}",
             err
         );
@@ -351,7 +334,8 @@ mod tests {
         write(&dir_first, "header.atl", "FIRST");
         write(&dir_second, "header.atl", "SECOND");
 
-        let mut resolver = IncludeResolver::new(vec![(dir_first, IncludeTrust::User), (dir_second, IncludeTrust::User)]);
+        let mut resolver =
+            IncludeResolver::new(vec![(dir_first, IncludeTrust::User), (dir_second, IncludeTrust::User)]);
         let (contents, _) = resolver.read("header.atl", 1).unwrap();
         assert_eq!(contents, "FIRST");
     }
@@ -366,7 +350,8 @@ mod tests {
         std::fs::create_dir_all(&dir_second).unwrap();
         write(&dir_second, "footer.atl", "footer content");
 
-        let mut resolver = IncludeResolver::new(vec![(dir_first, IncludeTrust::User), (dir_second, IncludeTrust::User)]);
+        let mut resolver =
+            IncludeResolver::new(vec![(dir_first, IncludeTrust::User), (dir_second, IncludeTrust::User)]);
         let (contents, _) = resolver.read("footer.atl", 1).unwrap();
         assert_eq!(contents, "footer content");
     }
@@ -381,10 +366,7 @@ mod tests {
 
         let mut resolver = IncludeResolver::new(vec![(dir_a, IncludeTrust::User), (dir_b, IncludeTrust::User)]);
         let err = resolver.read("missing.atl", 7).unwrap_err();
-        assert!(matches!(
-            err,
-            TemplateCompileError::IncludeNotFound { line: 7, .. }
-        ));
+        assert!(matches!(err, TemplateCompileError::IncludeNotFound { line: 7, .. }));
     }
 
     #[test]

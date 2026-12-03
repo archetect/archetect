@@ -5,8 +5,8 @@ use content_inspector::ContentType;
 use log::debug;
 use similar::{ChangeTag, TextDiff};
 
-use archetect_api::{ClientMessage, ExistingFilePolicy, WriteFileInfo};
 use crate::responder::Responder;
+use archetect_api::{ClientMessage, ExistingFilePolicy, WriteFileInfo};
 use inquire::Confirm;
 
 /// Cap diff output so a giant generated file doesn't flood the terminal.
@@ -77,14 +77,8 @@ fn report_diff(path: &Utf8PathBuf, new_contents: &[u8]) {
         return;
     }
 
-    let existing_binary = matches!(
-        content_inspector::inspect(&existing),
-        ContentType::BINARY
-    );
-    let new_binary = matches!(
-        content_inspector::inspect(new_contents),
-        ContentType::BINARY
-    );
+    let existing_binary = matches!(content_inspector::inspect(&existing), ContentType::BINARY);
+    let new_binary = matches!(content_inspector::inspect(new_contents), ContentType::BINARY);
 
     if existing_binary || new_binary {
         eprintln!(

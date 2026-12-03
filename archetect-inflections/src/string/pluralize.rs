@@ -1,7 +1,7 @@
 use crate::string::constants::UNACCONTABLE_WORDS;
 
-use std::sync::OnceLock;
 use regex::Regex;
+use std::sync::OnceLock;
 
 fn patterns() -> &'static Vec<(Regex, &'static str)> {
     static REGEX: OnceLock<Vec<(Regex, &'static str)>> = OnceLock::new();

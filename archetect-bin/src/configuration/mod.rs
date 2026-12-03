@@ -19,12 +19,7 @@ pub const CONFIGURATION_FILE: &str = "archetect";
 pub const DOT_CONFIGURATION_FILE: &str = ".archetect";
 
 /// All accepted variants of a project-level config file, in priority order.
-const PROJECT_CONFIG_VARIANTS: &[&str] = &[
-    "archetect.yaml",
-    "archetect.yml",
-    ".archetect.yaml",
-    ".archetect.yml",
-];
+const PROJECT_CONFIG_VARIANTS: &[&str] = &["archetect.yaml", "archetect.yml", ".archetect.yaml", ".archetect.yml"];
 
 /// Detect a project-level archetect config file in the given directory.
 ///
@@ -89,12 +84,9 @@ fn parse_switches_field(path: &Path) -> Result<Option<Vec<String>>, ConfigError>
     if !path.is_file() {
         return Ok(None);
     }
-    let contents = std::fs::read_to_string(path)
-        .map_err(|e| ConfigError::Foreign(Box::new(e)))?;
+    let contents = std::fs::read_to_string(path).map_err(|e| ConfigError::Foreign(Box::new(e)))?;
     let parsed: SwitchesOnly = serde_yaml::from_str(&contents)
-        .map_err(|e| ConfigError::Message(format!(
-            "Failed to parse config {}: {}", path.display(), e
-        )))?;
+        .map_err(|e| ConfigError::Message(format!("Failed to parse config {}: {}", path.display(), e)))?;
     Ok(parsed.switches)
 }
 
@@ -131,12 +123,9 @@ pub fn parse_catalog_field(path: &Path) -> Result<Option<LinkedHashMap<String, C
     if !path.is_file() {
         return Ok(None);
     }
-    let contents = std::fs::read_to_string(path)
-        .map_err(|e| ConfigError::Foreign(Box::new(e)))?;
+    let contents = std::fs::read_to_string(path).map_err(|e| ConfigError::Foreign(Box::new(e)))?;
     let parsed: CatalogOnly = serde_yaml::from_str(&contents)
-        .map_err(|e| ConfigError::Message(format!(
-            "Failed to parse config {}: {}", path.display(), e
-        )))?;
+        .map_err(|e| ConfigError::Message(format!("Failed to parse config {}: {}", path.display(), e)))?;
     Ok(parsed.catalog)
 }
 
@@ -230,8 +219,7 @@ fn load_config_dir_files<L: SystemLayout>(
 
 /// Load user configuration using the current working directory for project config detection.
 pub fn load_user_config<L: SystemLayout>(layout: &L, args: &ArgMatches) -> Result<Configuration, ConfigError> {
-    let current_dir = std::env::current_dir()
-        .map_err(|e| ConfigError::Foreign(Box::new(e)))?;
+    let current_dir = std::env::current_dir().map_err(|e| ConfigError::Foreign(Box::new(e)))?;
     load_user_config_with_cwd(layout, Some(&current_dir), args)
 }
 
@@ -255,9 +243,8 @@ pub fn load_user_config_with_cwd<L: SystemLayout>(
     let default_config_yaml = Configuration::default().to_yaml();
     debug!("Default configuration YAML:\n{}", default_config_yaml);
 
-    let config = Config::builder()
-        .add_source(File::from_str(&default_config_yaml, FileFormat::Yaml));
-    
+    let config = Config::builder().add_source(File::from_str(&default_config_yaml, FileFormat::Yaml));
+
     // Debug system config file
     let system_config_path = layout.configuration_path();
     debug!("System config path: {}", system_config_path);
@@ -267,7 +254,7 @@ pub fn load_user_config_with_cwd<L: SystemLayout>(
             debug!("System config contents:\n{}", contents);
         }
     }
-    
+
     let config = config.add_source(File::with_name(system_config_path.as_str()).required(false));
 
     // Track every file source in precedence order (lowest first). Used by
@@ -340,12 +327,7 @@ pub fn load_user_config_with_cwd<L: SystemLayout>(
             path: "headless".into(),
         },
     );
-    mappings.insert(
-        "dry-run".into(),
-        ArgExtractor::Flag {
-            path: "dry_run".into(),
-        },
-    );
+    mappings.insert("dry-run".into(), ArgExtractor::Flag { path: "dry_run".into() });
     mappings.insert(
         "local".into(),
         ArgExtractor::Flag {

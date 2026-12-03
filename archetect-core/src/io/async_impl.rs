@@ -13,10 +13,7 @@ pub struct AsyncScriptIoHandle {
 }
 
 impl AsyncScriptIoHandle {
-    pub fn from_channels(
-        script_tx: Sender<grpc::ScriptMessage>,
-        client_rx: Receiver<grpc::ClientMessage>,
-    ) -> Self {
+    pub fn from_channels(script_tx: Sender<grpc::ScriptMessage>, client_rx: Receiver<grpc::ClientMessage>) -> Self {
         Self {
             script_tx,
             client_rx: Arc::new(Mutex::new(client_rx)),
@@ -35,10 +32,7 @@ impl ScriptIoHandle for AsyncScriptIoHandle {
         // A poisoned mutex here means a previous holder panicked mid-receive —
         // connection state is corrupted. Surface as ClientDisconnected rather
         // than cascading the panic.
-        let mut rx = self
-            .client_rx
-            .lock()
-            .map_err(|_| IoError::ClientDisconnected)?;
+        let mut rx = self.client_rx.lock().map_err(|_| IoError::ClientDisconnected)?;
         rx.blocking_recv()
             .map(|message| message.into())
             .ok_or(IoError::ClientDisconnected)
@@ -52,10 +46,7 @@ pub struct AsyncClientIoHandle {
 }
 
 impl AsyncClientIoHandle {
-    pub fn from_channels(
-        client_tx: Sender<grpc::ClientMessage>,
-        script_rx: Receiver<grpc::ScriptMessage>,
-    ) -> Self {
+    pub fn from_channels(client_tx: Sender<grpc::ClientMessage>, script_rx: Receiver<grpc::ScriptMessage>) -> Self {
         Self {
             client_tx,
             script_rx: Arc::new(Mutex::new(script_rx)),
@@ -73,10 +64,7 @@ impl archetect_api::ClientIoHandle for AsyncClientIoHandle {
     fn receive(&self) -> Result<ScriptMessage, IoError> {
         // Mirrors the poison handling in AsyncScriptIoHandle::receive:
         // a poisoned mutex means the stream is effectively gone.
-        let mut rx = self
-            .script_rx
-            .lock()
-            .map_err(|_| IoError::ScriptChannelClosed)?;
+        let mut rx = self.script_rx.lock().map_err(|_| IoError::ScriptChannelClosed)?;
         rx.blocking_recv()
             .map(|message| message.into())
             .ok_or(IoError::ScriptChannelClosed)

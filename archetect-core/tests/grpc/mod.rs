@@ -7,6 +7,6 @@
 //! bridge, and the lifecycle signals (`Initialize`, `Ack`, `CompleteSuccess`)
 //! end-to-end.
 
-mod harness;
 mod basic_tests;
+mod harness;
 mod tls_tests;

@@ -105,8 +105,7 @@ mod tests {
 
     #[test]
     fn with_shell_exec_policy_builder() {
-        let security = ConfigurationSecuritySection::default()
-            .with_shell_exec_policy(ShellExecPolicy::Forbidden);
+        let security = ConfigurationSecuritySection::default().with_shell_exec_policy(ShellExecPolicy::Forbidden);
         assert_eq!(security.shell_exec_policy(), ShellExecPolicy::Forbidden);
     }
 }

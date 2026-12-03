@@ -21,15 +21,13 @@ pub(crate) fn execute(
 ) -> Result<ContextValue, ArchetypeError> {
     let lua = create_lua(archetype, archetect, render_context)?;
 
-    let script_path = archetype.directory().script()
+    let script_path = archetype
+        .directory()
+        .script()
         .ok_or_else(|| ArchetypeError::ArchetypeConfigMissing)?;
-    let script = fs::read_to_string(&script_path).map_err(|err| {
-        ArchetypeError::IoError(err)
-    })?;
+    let script = fs::read_to_string(&script_path).map_err(|err| ArchetypeError::IoError(err))?;
 
-    let result: Result<mlua::Value, mlua::Error> = lua.load(&script)
-        .set_name(script_path.as_str())
-        .eval();
+    let result: Result<mlua::Value, mlua::Error> = lua.load(&script).set_name(script_path.as_str()).eval();
 
     match result {
         Ok(value) => {
@@ -95,8 +93,7 @@ fn create_lua(
     let lua = Lua::new();
 
     // Register pre-loaded globals
-    modules::register_all(&lua, archetype, archetect, render_context)
-        .map_err(|_| ArchetypeError::ScriptAbortError)?;
+    modules::register_all(&lua, archetype, archetect, render_context).map_err(|_| ArchetypeError::ScriptAbortError)?;
 
     // Register require-based modules
     require_modules::register_require_modules(&lua, archetect, render_context)
