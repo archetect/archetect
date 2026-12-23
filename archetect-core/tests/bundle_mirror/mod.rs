@@ -171,10 +171,22 @@ fn serve_one(mut stream: TcpStream, answer: &Answer, log: &Mutex<Vec<Seen>>) {
     };
 }
 
+/// The tight bounds the stall test proves: a server that never answers is given up on at 1.5 s.
 fn small_bounds() -> BundleMirrorBounds {
     BundleMirrorBounds {
         connect: Duration::from_millis(500),
         total: Duration::from_millis(1500),
+        max_bytes: 64 * 1024,
+    }
+}
+
+/// The bounds for a test whose server answers. The bound is only there so a broken run never
+/// hangs. A tight bound here measures the host's load, not the mirror: under a busy gate the
+/// fixture's thread can take seconds to answer, and the answer the test asserts on never arrives.
+fn answering_bounds() -> BundleMirrorBounds {
+    BundleMirrorBounds {
+        connect: Duration::from_secs(5),
+        total: Duration::from_secs(30),
         max_bytes: 64 * 1024,
     }
 }
@@ -207,7 +219,9 @@ fn a_served_bundle_resolves_a_pinned_commit_without_the_git_network() {
     let root = scratch("happy");
     let (_repo, bundle, oid) = repo_with_bundle(&root, "pinned", "from the bundle mirror");
     let server = Server::start(Answer::Serve(bundle));
-    let mirror = HttpBundleMirror::new(&server.base).unwrap().with_bounds(small_bounds());
+    let mirror = HttpBundleMirror::new(&server.base)
+        .unwrap()
+        .with_bounds(answering_bounds());
 
     let resolved = resolve(UNREACHABLE, Some(&oid), &root.join("cache"), &opts(Arc::new(mirror)))
         .expect("the bundle mirror fills the pinned commit");
@@ -230,7 +244,7 @@ fn the_bundle_path_is_keyed_by_repo_hash_and_oid() {
     let server = Server::start(Answer::Status(404));
     let mirror = HttpBundleMirror::new(&format!("{}/mirror/", server.base))
         .unwrap()
-        .with_bounds(small_bounds());
+        .with_bounds(answering_bounds());
     let oid = "0123456789abcdef0123456789abcdef01234567";
     let (a, b) = ("https://example.com/acme/one.git", "https://example.com/acme/two.git");
 
@@ -259,7 +273,9 @@ fn a_404_is_a_miss_and_resolve_falls_back_to_git() {
     let root = scratch("404");
     let (remote, _bundle, oid) = repo_with_bundle(&root, "remote", "from git itself");
     let server = Server::start(Answer::Status(404));
-    let mirror = HttpBundleMirror::new(&server.base).unwrap().with_bounds(small_bounds());
+    let mirror = HttpBundleMirror::new(&server.base)
+        .unwrap()
+        .with_bounds(answering_bounds());
 
     let err = mirror.fill(remote.as_str(), &oid, &empty_scratch(&root)).unwrap_err();
     assert!(err.contains("404"), "the miss names the status: {err}");
@@ -313,7 +329,9 @@ fn a_bundle_past_the_ceiling_errs_naming_it() {
     let root = scratch("ceiling");
     for answer in [Answer::DeclareLength(10 * 1024 * 1024), Answer::Stream(1024 * 1024)] {
         let server = Server::start(answer);
-        let mirror = HttpBundleMirror::new(&server.base).unwrap().with_bounds(small_bounds());
+        let mirror = HttpBundleMirror::new(&server.base)
+            .unwrap()
+            .with_bounds(answering_bounds());
         let started = Instant::now();
         let err = mirror
             .fill(
@@ -323,7 +341,8 @@ fn a_bundle_past_the_ceiling_errs_naming_it() {
             )
             .unwrap_err();
         assert!(err.contains("past its 64 KiB ceiling"), "names the ceiling: {err}");
-        assert!(started.elapsed() < Duration::from_secs(5));
+        // Well inside the 30 s total: it stopped at the ceiling, never by waiting out the bound.
+        assert!(started.elapsed() < Duration::from_secs(20));
     }
     std::fs::remove_dir_all(&root).ok();
 }
@@ -367,7 +386,9 @@ fn an_unconnectable_host_errs_within_the_connect_bound() {
 fn the_request_carries_no_credentials() {
     let root = scratch("creds");
     let server = Server::start(Answer::Status(404));
-    let mirror = HttpBundleMirror::new(&server.base).unwrap().with_bounds(small_bounds());
+    let mirror = HttpBundleMirror::new(&server.base)
+        .unwrap()
+        .with_bounds(answering_bounds());
     let _ = mirror.fill(
         UNREACHABLE,
         "0123456789abcdef0123456789abcdef01234567",
@@ -402,7 +423,7 @@ fn a_redirect_is_a_miss_and_never_followed() {
     let redirector = Server::start(Answer::Redirect(format!("{}/elsewhere.bundle", target.base)));
     let mirror = HttpBundleMirror::new(&redirector.base)
         .unwrap()
-        .with_bounds(small_bounds());
+        .with_bounds(answering_bounds());
 
     let err = mirror.fill(UNREACHABLE, &oid, &empty_scratch(&root)).unwrap_err();
 
@@ -420,7 +441,9 @@ fn a_bundle_of_another_commit_is_a_miss() {
     let (remote, _b, wanted) = repo_with_bundle(&root, "remote", "the real content");
     let (_other, other_bundle, _other_oid) = repo_with_bundle(&root, "other", "an impostor");
     let server = Server::start(Answer::Serve(other_bundle));
-    let mirror = HttpBundleMirror::new(&server.base).unwrap().with_bounds(small_bounds());
+    let mirror = HttpBundleMirror::new(&server.base)
+        .unwrap()
+        .with_bounds(answering_bounds());
 
     let resolved = resolve(
         remote.as_str(),
