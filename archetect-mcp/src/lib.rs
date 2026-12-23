@@ -3,8 +3,8 @@ mod prompt_envelope;
 mod server;
 mod session;
 
-use rmcp::ServiceExt;
 use rmcp::transport::stdio;
+use rmcp::ServiceExt;
 
 use archetect_core::Archetect;
 

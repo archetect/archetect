@@ -116,10 +116,7 @@ impl ArchetypeManifest {
 
     /// True if this manifest has non-empty catalog entries.
     pub fn has_catalog(&self) -> bool {
-        self.catalog
-            .as_ref()
-            .map(|c| !c.is_empty())
-            .unwrap_or(false)
+        self.catalog.as_ref().map(|c| !c.is_empty()).unwrap_or(false)
     }
 }
 
@@ -128,8 +125,16 @@ impl From<Manifest> for ArchetypeManifest {
         ArchetypeManifest {
             description: m.description,
             authors: if m.authors.is_empty() { None } else { Some(m.authors) },
-            languages: if m.languages.is_empty() { None } else { Some(m.languages) },
-            frameworks: if m.frameworks.is_empty() { None } else { Some(m.frameworks) },
+            languages: if m.languages.is_empty() {
+                None
+            } else {
+                Some(m.languages)
+            },
+            frameworks: if m.frameworks.is_empty() {
+                None
+            } else {
+                Some(m.frameworks)
+            },
             tags: if m.tags.is_empty() { None } else { Some(m.tags) },
             requires: m.requires,
             templating: m.templating,

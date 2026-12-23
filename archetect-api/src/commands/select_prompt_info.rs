@@ -1,8 +1,8 @@
 use crate::commands::prompt_info::PromptInfo;
 use crate::commands::prompt_option::PromptOption;
+use crate::PromptInfoPageable;
 use serde::{Deserialize, Serialize};
 use std::ops::Deref;
-use crate::PromptInfoPageable;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SelectPromptInfo {
@@ -81,7 +81,7 @@ impl SelectPromptInfo {
     ) -> Self {
         SelectPromptInfo {
             message: message.into(),
-            key: key.map(|v|v.as_ref().to_string()),
+            key: key.map(|v| v.as_ref().to_string()),
             options: options.into_iter().map(Into::into).collect(),
             default: Default::default(),
             help: Default::default(),

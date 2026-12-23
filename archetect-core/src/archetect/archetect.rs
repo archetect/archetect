@@ -114,8 +114,7 @@ impl Archetect {
     ) -> Archetect {
         Archetect {
             inner: Arc::new(Inner {
-                version: Version::parse(env!("CARGO_PKG_VERSION"))
-                    .expect("CARGO_PKG_VERSION is always valid semver"),
+                version: Version::parse(env!("CARGO_PKG_VERSION")).expect("CARGO_PKG_VERSION is always valid semver"),
                 io_driver: driver.into(),
                 layout: layout.into(),
                 configuration,
@@ -139,10 +138,7 @@ impl Archetect {
     /// second call is ignored, so a session cannot widen its own grants after
     /// initialization.
     pub fn restrict_capabilities<I: IntoIterator<Item = String>>(&self, capabilities: I) {
-        let _ = self
-            .inner
-            .capabilities
-            .set(capabilities.into_iter().collect());
+        let _ = self.inner.capabilities.set(capabilities.into_iter().collect());
     }
 
     pub fn builder() -> ArchetectBuilder {

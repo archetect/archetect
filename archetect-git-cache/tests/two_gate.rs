@@ -80,7 +80,13 @@ fn absent_cache_clones_and_materializes() {
     let root = scratch("clone");
     let (remote, head) = init_remote(&root, "one");
 
-    let r = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    let r = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r.freshness, Freshness::Cloned);
     assert_eq!(r.oid, head);
     assert_eq!(std::fs::read_to_string(r.tree_dir.join("file.txt")).unwrap(), "one");
@@ -92,10 +98,22 @@ fn within_ttl_uses_cache_with_zero_network() {
     let root = scratch("ttl-fresh");
     let (remote, _head) = init_remote(&root, "one");
 
-    let first = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    let first = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     std::fs::remove_dir_all(&remote).unwrap(); // any network touch now would fail
 
-    let r = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    let r = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r.freshness, Freshness::UpToDate { probed: false });
     assert_eq!(r.tree_dir, first.tree_dir); // same immutable tree
     std::fs::remove_dir_all(&root).ok();
@@ -106,7 +124,13 @@ fn ttl_expired_but_remote_unchanged_stays_silent() {
     let root = scratch("ttl-match");
     let (remote, head) = init_remote(&root, "one");
 
-    resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     let_ttl_expire();
 
     let r = resolve(
@@ -126,7 +150,13 @@ fn ttl_expired_and_remote_moved_updates() {
     let root = scratch("ttl-differ");
     let (remote, first_oid) = init_remote(&root, "one");
 
-    let r1 = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    let r1 = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     let second_oid = move_remote(&remote, "two");
     assert_ne!(first_oid, second_oid);
     let_ttl_expire();
@@ -153,7 +183,13 @@ fn if_missing_serves_cache_without_probing_even_past_ttl() {
     let root = scratch("ifmissing-hot");
     let (remote, head) = init_remote(&root, "one");
 
-    resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     let_ttl_expire();
     std::fs::remove_dir_all(&remote).unwrap(); // any network touch now would fail
 
@@ -208,7 +244,13 @@ fn if_missing_serves_what_a_gated_refresh_fetched() {
     let root = scratch("ifmissing-refresh");
     let (remote, first) = init_remote(&root, "one");
 
-    resolve(remote.as_str(), None, &root, &opts(PullPolicy::IfMissing, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::IfMissing, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     let second = move_remote(&remote, "two");
     assert_ne!(first, second);
     let_ttl_expire();
@@ -242,11 +284,23 @@ fn force_updates_regardless_of_ttl() {
     let root = scratch("force");
     let (remote, first) = init_remote(&root, "one");
 
-    resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     let second = move_remote(&remote, "two");
     assert_ne!(first, second);
 
-    let r = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Always, false, FRESH, RefPin::Infer)).unwrap();
+    let r = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Always, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r.freshness, Freshness::Updated);
     assert_eq!(r.oid, second);
     std::fs::remove_dir_all(&root).ok();
@@ -257,12 +311,30 @@ fn offline_uncached_errors_and_cached_uses_cache() {
     let root = scratch("offline");
     let (remote, _head) = init_remote(&root, "one");
 
-    let err = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, true, FRESH, RefPin::Infer)).unwrap_err();
+    let err = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, true, FRESH, RefPin::Infer),
+    )
+    .unwrap_err();
     assert!(matches!(err, GitCacheError::OfflineAndNotCached(_)), "got {err:?}");
 
-    resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     std::fs::remove_dir_all(&remote).unwrap();
-    let r = resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, true, EXPIRED, RefPin::Infer)).unwrap();
+    let r = resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, true, EXPIRED, RefPin::Infer),
+    )
+    .unwrap();
     assert!(matches!(r.freshness, Freshness::UpToDate { .. }));
     std::fs::remove_dir_all(&root).ok();
 }
@@ -299,7 +371,13 @@ fn missing_requested_ref_forces_fetch_within_ttl() {
     let root = scratch("missing-ref");
     let (remote, _head) = init_remote(&root, "one");
 
-    resolve(remote.as_str(), None, &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        None,
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     git(&["tag", "v9"], remote.as_std_path());
     let tag_oid = git_out(&["rev-parse", "v9^{commit}"], remote.as_std_path());
 
@@ -328,7 +406,13 @@ fn inferred_tag_follows_a_move_past_ttl() {
     let (remote, first) = init_remote(&root, "one");
     git(&["tag", "v1"], remote.as_std_path());
 
-    let r1 = resolve(remote.as_str(), Some("v1"), &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    let r1 = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r1.oid, first);
 
     let second = retag(&remote, "v1", "two");
@@ -336,7 +420,13 @@ fn inferred_tag_follows_a_move_past_ttl() {
     let_ttl_expire();
 
     // A tag is a symbolic ref: past the TTL it takes the hash gate and follows the move.
-    let r2 = resolve(remote.as_str(), Some("v1"), &root, &opts(PullPolicy::Gated, false, EXPIRED, RefPin::Infer)).unwrap();
+    let r2 = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &root,
+        &opts(PullPolicy::Gated, false, EXPIRED, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r2.freshness, Freshness::Updated);
     assert_eq!(r2.oid, second);
     assert_eq!(std::fs::read_to_string(r2.tree_dir.join("file.txt")).unwrap(), "two");
@@ -349,11 +439,23 @@ fn inferred_tag_unchanged_probes_silently() {
     let (remote, head) = init_remote(&root, "one");
     git(&["tag", "v1"], remote.as_std_path());
 
-    resolve(remote.as_str(), Some("v1"), &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        Some("v1"),
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     let_ttl_expire();
 
     // Unmoved tag past the TTL: one probe, hash matches, no fetch — silent.
-    let r = resolve(remote.as_str(), Some("v1"), &root, &opts(PullPolicy::Gated, false, EXPIRED, RefPin::Infer)).unwrap();
+    let r = resolve(
+        remote.as_str(),
+        Some("v1"),
+        &root,
+        &opts(PullPolicy::Gated, false, EXPIRED, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r.freshness, Freshness::UpToDate { probed: true });
     assert_eq!(r.oid, head);
     std::fs::remove_dir_all(&root).ok();
@@ -364,12 +466,24 @@ fn inferred_bare_rev_never_probes() {
     let root = scratch("rev-pin");
     let (remote, first) = init_remote(&root, "one");
 
-    resolve(remote.as_str(), Some(&first), &root, &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer)).unwrap();
+    resolve(
+        remote.as_str(),
+        Some(&first),
+        &root,
+        &opts(PullPolicy::Gated, false, FRESH, RefPin::Infer),
+    )
+    .unwrap();
     move_remote(&remote, "two");
     let_ttl_expire();
 
     // A bare commit id is content-addressed: past the TTL it is not even probed.
-    let r = resolve(remote.as_str(), Some(&first), &root, &opts(PullPolicy::Gated, false, EXPIRED, RefPin::Infer)).unwrap();
+    let r = resolve(
+        remote.as_str(),
+        Some(&first),
+        &root,
+        &opts(PullPolicy::Gated, false, EXPIRED, RefPin::Infer),
+    )
+    .unwrap();
     assert_eq!(r.freshness, Freshness::UpToDate { probed: false });
     assert_eq!(r.oid, first);
     std::fs::remove_dir_all(&root).ok();

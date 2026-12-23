@@ -186,9 +186,7 @@ mod tests {
         ctx.set("name", "hello").unwrap();
 
         let filters = lua.create_table().unwrap();
-        let shout_fn = lua.create_function(|_, s: String| {
-            Ok(s.to_uppercase() + "!")
-        }).unwrap();
+        let shout_fn = lua.create_function(|_, s: String| Ok(s.to_uppercase() + "!")).unwrap();
         filters.set("shout", shout_fn).unwrap();
 
         let result: String = func.call::<String>((ctx, filters)).unwrap();
@@ -285,9 +283,9 @@ Entity: {{ entity.name }}
 
         let filters = lua.create_table().unwrap();
         let lower_fn = lua.create_function(|_, s: String| Ok(s.to_lowercase())).unwrap();
-        let reverse_fn = lua.create_function(|_, s: String| {
-            Ok(s.chars().rev().collect::<String>())
-        }).unwrap();
+        let reverse_fn = lua
+            .create_function(|_, s: String| Ok(s.chars().rev().collect::<String>()))
+            .unwrap();
         filters.set("lower", lower_fn).unwrap();
         filters.set("reverse", reverse_fn).unwrap();
 
@@ -344,17 +342,19 @@ service {{ entity.name.pascal }}Service {
 
         // Register proto_type filter
         let filters = lua.create_table().unwrap();
-        let proto_type_fn = lua.create_function(|_, field: mlua::Table| {
-            let ft: String = field.get("field_type")?;
-            let proto = match ft.as_str() {
-                "UUID" => "string",
-                "String" => "string",
-                "Integer" => "int64",
-                "Boolean" => "bool",
-                _ => "string",
-            };
-            Ok(proto.to_string())
-        }).unwrap();
+        let proto_type_fn = lua
+            .create_function(|_, field: mlua::Table| {
+                let ft: String = field.get("field_type")?;
+                let proto = match ft.as_str() {
+                    "UUID" => "string",
+                    "String" => "string",
+                    "Integer" => "int64",
+                    "Boolean" => "bool",
+                    _ => "string",
+                };
+                Ok(proto.to_string())
+            })
+            .unwrap();
         filters.set("proto_type", proto_type_fn).unwrap();
 
         let result: String = func.call::<String>((ctx, filters)).unwrap();
@@ -400,9 +400,7 @@ service {{ entity.name.pascal }}Service {
         ctx.set("name", "hello").unwrap();
 
         let filters = lua.create_table().unwrap();
-        let upper_case = lua
-            .create_function(|_, s: String| Ok(s.to_uppercase()))
-            .unwrap();
+        let upper_case = lua.create_function(|_, s: String| Ok(s.to_uppercase())).unwrap();
         filters.set("upper_case", upper_case).unwrap();
 
         let result: String = func.call::<String>((ctx, filters)).unwrap();
@@ -424,9 +422,7 @@ service {{ entity.name.pascal }}Service {
         ctx.set("name", "world").unwrap();
 
         let filters = lua.create_table().unwrap();
-        let upper_case = lua
-            .create_function(|_, s: String| Ok(s.to_uppercase()))
-            .unwrap();
+        let upper_case = lua.create_function(|_, s: String| Ok(s.to_uppercase())).unwrap();
         filters.set("upper_case", upper_case).unwrap();
 
         let pipe_result: String = pipe_fn.call::<String>((ctx.clone(), filters.clone())).unwrap();
@@ -439,11 +435,7 @@ service {{ entity.name.pascal }}Service {
     #[test]
     fn test_nested_function_call_resolves_through_filters() {
         // {{ upper_case(snake_case(name)) }} — both names resolve via _ENV.
-        let compiled = TemplateCompiler::compile(
-            "{{ upper_case(snake_case(name)) }}",
-            "test",
-        )
-        .unwrap();
+        let compiled = TemplateCompiler::compile("{{ upper_case(snake_case(name)) }}", "test").unwrap();
 
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
@@ -521,9 +513,7 @@ service {{ entity.name.pascal }}Service {
 
         let filters = lua.create_table().unwrap();
         let truncate = lua
-            .create_function(|_, (s, n): (String, usize)| {
-                Ok(s.chars().take(n).collect::<String>())
-            })
+            .create_function(|_, (s, n): (String, usize)| Ok(s.chars().take(n).collect::<String>()))
             .unwrap();
         filters.set("truncate", truncate).unwrap();
 
@@ -534,11 +524,7 @@ service {{ entity.name.pascal }}Service {
     #[test]
     fn test_filter_with_multiple_args_renders() {
         // {{ name | replace("a", "b") }}
-        let compiled = TemplateCompiler::compile(
-            r#"{{ name | replace("a", "b") }}"#,
-            "test",
-        )
-        .unwrap();
+        let compiled = TemplateCompiler::compile(r#"{{ name | replace("a", "b") }}"#, "test").unwrap();
 
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
@@ -548,9 +534,7 @@ service {{ entity.name.pascal }}Service {
 
         let filters = lua.create_table().unwrap();
         let replace = lua
-            .create_function(|_, (s, from, to): (String, String, String)| {
-                Ok(s.replace(&from, &to))
-            })
+            .create_function(|_, (s, from, to): (String, String, String)| Ok(s.replace(&from, &to)))
             .unwrap();
         filters.set("replace", replace).unwrap();
 
@@ -562,11 +546,7 @@ service {{ entity.name.pascal }}Service {
     fn test_filter_arg_resolves_context_var() {
         // {{ greeting | with_name(name) }} — the arg is a bare identifier that
         // must resolve through _ENV → __ctx at render time.
-        let compiled = TemplateCompiler::compile(
-            "{{ greeting | with_name(name) }}",
-            "test",
-        )
-        .unwrap();
+        let compiled = TemplateCompiler::compile("{{ greeting | with_name(name) }}", "test").unwrap();
 
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
@@ -577,9 +557,7 @@ service {{ entity.name.pascal }}Service {
 
         let filters = lua.create_table().unwrap();
         let with_name = lua
-            .create_function(|_, (greeting, name): (String, String)| {
-                Ok(format!("{}, {}!", greeting, name))
-            })
+            .create_function(|_, (greeting, name): (String, String)| Ok(format!("{}, {}!", greeting, name)))
             .unwrap();
         filters.set("with_name", with_name).unwrap();
 
@@ -590,11 +568,7 @@ service {{ entity.name.pascal }}Service {
     #[test]
     fn test_filter_chain_with_args_renders() {
         // {{ name | truncate(3) | upper_case }}
-        let compiled = TemplateCompiler::compile(
-            "{{ name | truncate(3) | upper_case }}",
-            "test",
-        )
-        .unwrap();
+        let compiled = TemplateCompiler::compile("{{ name | truncate(3) | upper_case }}", "test").unwrap();
 
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
@@ -604,14 +578,10 @@ service {{ entity.name.pascal }}Service {
 
         let filters = lua.create_table().unwrap();
         let truncate = lua
-            .create_function(|_, (s, n): (String, usize)| {
-                Ok(s.chars().take(n).collect::<String>())
-            })
+            .create_function(|_, (s, n): (String, usize)| Ok(s.chars().take(n).collect::<String>()))
             .unwrap();
         filters.set("truncate", truncate).unwrap();
-        let upper_case = lua
-            .create_function(|_, s: String| Ok(s.to_uppercase()))
-            .unwrap();
+        let upper_case = lua.create_function(|_, s: String| Ok(s.to_uppercase())).unwrap();
         filters.set("upper_case", upper_case).unwrap();
 
         let result: String = func.call::<String>((ctx, filters)).unwrap();
@@ -708,12 +678,7 @@ service {{ entity.name.pascal }}Service {
         ctx_setup: impl FnOnce(&mlua::Lua, &mlua::Table),
     ) -> Result<String, TemplateCompileError> {
         let mut resolver = IncludeResolver::single(includes_dir);
-        let compiled = TemplateCompiler::compile_with(
-            template,
-            "outer",
-            &mut resolver,
-            CompileOptions::default(),
-        )?;
+        let compiled = TemplateCompiler::compile_with(template, "outer", &mut resolver, CompileOptions::default())?;
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
         let ctx = lua.create_table().unwrap();
@@ -727,12 +692,7 @@ service {{ entity.name.pascal }}Service {
         let (_tmp, dir) = temp_includes_dir();
         write_include(&dir, "header.atl", "Hello world");
 
-        let result = render_with_includes(
-            r#"prefix: {% include "header.atl" %} :suffix"#,
-            dir,
-            |_, _| {},
-        )
-        .unwrap();
+        let result = render_with_includes(r#"prefix: {% include "header.atl" %} :suffix"#, dir, |_, _| {}).unwrap();
         assert_eq!(result, "prefix: Hello world :suffix");
     }
 
@@ -744,13 +704,9 @@ service {{ entity.name.pascal }}Service {
         let (_tmp, dir) = temp_includes_dir();
         write_include(&dir, "greet.atl", "Hello {{ name }}!");
 
-        let result = render_with_includes(
-            r#"{% include "greet.atl" %}"#,
-            dir,
-            |_, ctx| {
-                ctx.set("name", "World").unwrap();
-            },
-        )
+        let result = render_with_includes(r#"{% include "greet.atl" %}"#, dir, |_, ctx| {
+            ctx.set("name", "World").unwrap();
+        })
         .unwrap();
         assert_eq!(result, "Hello World!");
     }
@@ -782,12 +738,7 @@ service {{ entity.name.pascal }}Service {
         write_include(&dir, "b.atl", r#"B({% include "c.atl" %})"#);
         write_include(&dir, "c.atl", "C");
 
-        let result = render_with_includes(
-            r#"{% include "a.atl" %}"#,
-            dir,
-            |_, _| {},
-        )
-        .unwrap();
+        let result = render_with_includes(r#"{% include "a.atl" %}"#, dir, |_, _| {}).unwrap();
         assert_eq!(result, "A(B(C))");
     }
 
@@ -875,16 +826,13 @@ service {{ entity.name.pascal }}Service {
 
     #[test]
     fn test_for_sugar_single_var_renders() {
-        let result = render_simple(
-            r#"{% for item in items %}[{{ item }}]{% end %}"#,
-            |lua, ctx| {
-                let arr = lua.create_table().unwrap();
-                arr.set(1, "a").unwrap();
-                arr.set(2, "b").unwrap();
-                arr.set(3, "c").unwrap();
-                ctx.set("items", arr).unwrap();
-            },
-        );
+        let result = render_simple(r#"{% for item in items %}[{{ item }}]{% end %}"#, |lua, ctx| {
+            let arr = lua.create_table().unwrap();
+            arr.set(1, "a").unwrap();
+            arr.set(2, "b").unwrap();
+            arr.set(3, "c").unwrap();
+            ctx.set("items", arr).unwrap();
+        });
         assert_eq!(result, "[a][b][c]");
     }
 
@@ -892,15 +840,12 @@ service {{ entity.name.pascal }}Service {
     fn test_for_sugar_two_var_renders() {
         // pairs() iterates a map; the result depends on Lua's hash order so
         // we sort the output for a deterministic comparison.
-        let result = render_simple(
-            r#"{% for k, v in items %}{{ k }}={{ v }};{% end %}"#,
-            |lua, ctx| {
-                let map = lua.create_table().unwrap();
-                map.set("a", "1").unwrap();
-                map.set("b", "2").unwrap();
-                ctx.set("items", map).unwrap();
-            },
-        );
+        let result = render_simple(r#"{% for k, v in items %}{{ k }}={{ v }};{% end %}"#, |lua, ctx| {
+            let map = lua.create_table().unwrap();
+            map.set("a", "1").unwrap();
+            map.set("b", "2").unwrap();
+            ctx.set("items", map).unwrap();
+        });
         let mut parts: Vec<&str> = result.trim_end_matches(';').split(';').collect();
         parts.sort();
         assert_eq!(parts, vec!["a=1", "b=2"]);
@@ -922,28 +867,19 @@ service {{ entity.name.pascal }}Service {
 
     #[test]
     fn test_range_sugar_one_arg_renders() {
-        let result = render_simple(
-            r#"{% for i in range(5) %}{{ i }};{% end %}"#,
-            |_, _| {},
-        );
+        let result = render_simple(r#"{% for i in range(5) %}{{ i }};{% end %}"#, |_, _| {});
         assert_eq!(result, "0;1;2;3;4;");
     }
 
     #[test]
     fn test_range_sugar_two_args_renders() {
-        let result = render_simple(
-            r#"{% for i in range(2, 6) %}{{ i }};{% end %}"#,
-            |_, _| {},
-        );
+        let result = render_simple(r#"{% for i in range(2, 6) %}{{ i }};{% end %}"#, |_, _| {});
         assert_eq!(result, "2;3;4;5;");
     }
 
     #[test]
     fn test_range_sugar_three_args_renders() {
-        let result = render_simple(
-            r#"{% for i in range(0, 10, 2) %}{{ i }};{% end %}"#,
-            |_, _| {},
-        );
+        let result = render_simple(r#"{% for i in range(0, 10, 2) %}{{ i }};{% end %}"#, |_, _| {});
         assert_eq!(result, "0;2;4;6;8;");
     }
 
@@ -952,44 +888,35 @@ service {{ entity.name.pascal }}Service {
     #[test]
     fn test_optional_chain_expression_renders_value() {
         // `{{ a?.b?.c }}` renders the value when the chain is present.
-        let result = render_simple(
-            r#"{{ components?.license?.spdx }}"#,
-            |lua, ctx| {
-                let license = lua.create_table().unwrap();
-                license.set("spdx", "MIT").unwrap();
-                let components = lua.create_table().unwrap();
-                components.set("license", license).unwrap();
-                ctx.set("components", components).unwrap();
-            },
-        );
+        let result = render_simple(r#"{{ components?.license?.spdx }}"#, |lua, ctx| {
+            let license = lua.create_table().unwrap();
+            license.set("spdx", "MIT").unwrap();
+            let components = lua.create_table().unwrap();
+            components.set("license", license).unwrap();
+            ctx.set("components", components).unwrap();
+        });
         assert_eq!(result, "MIT");
     }
 
     #[test]
     fn test_optional_chain_expression_renders_empty_when_nil() {
         // `{{ a?.b?.c }}` renders empty when an intermediate is nil.
-        let result = render_simple(
-            r#"{{ components?.license?.spdx }}"#,
-            |_, _| {
-                // components is not set at all
-            },
-        );
+        let result = render_simple(r#"{{ components?.license?.spdx }}"#, |_, _| {
+            // components is not set at all
+        });
         assert_eq!(result, "");
     }
 
     #[test]
     fn test_optional_chain_in_if_block() {
         // `{% if a?.b %}...{% endif %}` enters block when present.
-        let result = render_simple(
-            r#"{% if components?.license?.spdx %}YES{% endif %}"#,
-            |lua, ctx| {
-                let license = lua.create_table().unwrap();
-                license.set("spdx", "MIT").unwrap();
-                let components = lua.create_table().unwrap();
-                components.set("license", license).unwrap();
-                ctx.set("components", components).unwrap();
-            },
-        );
+        let result = render_simple(r#"{% if components?.license?.spdx %}YES{% endif %}"#, |lua, ctx| {
+            let license = lua.create_table().unwrap();
+            license.set("spdx", "MIT").unwrap();
+            let components = lua.create_table().unwrap();
+            components.set("license", license).unwrap();
+            ctx.set("components", components).unwrap();
+        });
         assert_eq!(result, "YES");
     }
 
@@ -1019,10 +946,7 @@ service {{ entity.name.pascal }}Service {
     #[test]
     fn test_explicit_lua_for_still_works() {
         // Author falls back to raw Lua — no rewrite, runs as-is.
-        let result = render_simple(
-            r#"{% for i = 1, 5 do %}{{ i }};{% end %}"#,
-            |_, _| {},
-        );
+        let result = render_simple(r#"{% for i = 1, 5 do %}{{ i }};{% end %}"#, |_, _| {});
         assert_eq!(result, "1;2;3;4;5;");
     }
 
@@ -1034,8 +958,7 @@ service {{ entity.name.pascal }}Service {
         ctx_setup: impl FnOnce(&mlua::Lua, &mlua::Table),
     ) -> String {
         let mut resolver = IncludeResolver::disabled();
-        let compiled =
-            TemplateCompiler::compile_with(template, "test", &mut resolver, opts).unwrap();
+        let compiled = TemplateCompiler::compile_with(template, "test", &mut resolver, opts).unwrap();
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
         let ctx = lua.create_table().unwrap();
@@ -1058,11 +981,7 @@ service {{ entity.name.pascal }}Service {
 
     #[test]
     fn test_trim_blocks_off_keeps_newline() {
-        let result = render_with_opts(
-            "{% local x = 1 %}\nLine after",
-            CompileOptions::default(),
-            |_, _| {},
-        );
+        let result = render_with_opts("{% local x = 1 %}\nLine after", CompileOptions::default(), |_, _| {});
         assert_eq!(result, "\nLine after");
     }
 
@@ -1088,13 +1007,9 @@ service {{ entity.name.pascal }}Service {
             lstrip_blocks: true,
             ..CompileOptions::default()
         };
-        let result = render_with_opts(
-            "    Indented {{ name }}",
-            opts,
-            |_, ctx| {
-                ctx.set("name", "value").unwrap();
-            },
-        );
+        let result = render_with_opts("    Indented {{ name }}", opts, |_, ctx| {
+            ctx.set("name", "value").unwrap();
+        });
         assert_eq!(result, "    Indented value");
     }
 
@@ -1104,17 +1019,13 @@ service {{ entity.name.pascal }}Service {
     // raises a Lua RuntimeError that surfaces as a render-time failure
     // instead of silently rendering empty.
 
-    fn render_strict(
-        template: &str,
-        ctx_setup: impl FnOnce(&mlua::Lua, &mlua::Table),
-    ) -> Result<String, mlua::Error> {
+    fn render_strict(template: &str, ctx_setup: impl FnOnce(&mlua::Lua, &mlua::Table)) -> Result<String, mlua::Error> {
         let mut resolver = IncludeResolver::disabled();
         let opts = CompileOptions {
             strict: true,
             ..CompileOptions::default()
         };
-        let compiled =
-            TemplateCompiler::compile_with(template, "test", &mut resolver, opts).unwrap();
+        let compiled = TemplateCompiler::compile_with(template, "test", &mut resolver, opts).unwrap();
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
         let ctx = lua.create_table().unwrap();
@@ -1149,11 +1060,7 @@ service {{ entity.name.pascal }}Service {
     fn test_strict_mode_errors_on_undefined_in_logic_block() {
         // The metatable also fires inside `{% %}` Lua code, since logic
         // blocks resolve names through the same _ENV chain.
-        let err = render_strict(
-            r#"{% for _, x in ipairs(items) do %}{{ x }}{% end %}"#,
-            |_, _| {},
-        )
-        .unwrap_err();
+        let err = render_strict(r#"{% for _, x in ipairs(items) do %}{{ x }}{% end %}"#, |_, _| {}).unwrap_err();
         assert!(
             err.to_string().contains("items"),
             "expected error mentioning `items`, got: {}",
@@ -1165,13 +1072,9 @@ service {{ entity.name.pascal }}Service {
     fn test_strict_mode_lenient_mode_still_works() {
         // Default options should NOT be strict — undefined renders empty.
         let mut resolver = IncludeResolver::disabled();
-        let compiled = TemplateCompiler::compile_with(
-            "Hello {{ name }}!",
-            "test",
-            &mut resolver,
-            CompileOptions::default(),
-        )
-        .unwrap();
+        let compiled =
+            TemplateCompiler::compile_with("Hello {{ name }}!", "test", &mut resolver, CompileOptions::default())
+                .unwrap();
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
         let ctx = lua.create_table().unwrap();
@@ -1190,13 +1093,7 @@ service {{ entity.name.pascal }}Service {
             strict: true,
             ..CompileOptions::default()
         };
-        let compiled = TemplateCompiler::compile_with(
-            "{{ name | upper_case }}",
-            "test",
-            &mut resolver,
-            opts,
-        )
-        .unwrap();
+        let compiled = TemplateCompiler::compile_with("{{ name | upper_case }}", "test", &mut resolver, opts).unwrap();
         let lua = mlua::Lua::new();
         let func: mlua::Function = lua.load(&compiled.source).eval().unwrap();
         let ctx = lua.create_table().unwrap();
@@ -1225,16 +1122,9 @@ service {{ entity.name.pascal }}Service {
         );
         let err = result.unwrap_err();
         let msg = err.to_string();
+        assert!(msg.contains("broken.atl"), "error should name the partial: {}", msg);
         assert!(
-            msg.contains("broken.atl"),
-            "error should name the partial: {}",
-            msg
-        );
-        assert!(
-            matches!(
-                err.root_cause(),
-                TemplateCompileError::UnterminatedExpression { .. }
-            ),
+            matches!(err.root_cause(), TemplateCompileError::UnterminatedExpression { .. }),
             "root cause should be UnterminatedExpression, got {:?}",
             err.root_cause()
         );
@@ -1297,13 +1187,9 @@ service {{ entity.name.pascal }}Service {
 
         // We need a filters table here too, but the outer doesn't apply
         // filters. Just confirm the include can resolve __ctx.name.
-        let result = render_with_includes(
-            r#"{% include "row.atl" %}"#,
-            dir,
-            |_, ctx| {
-                ctx.set("name", "Jimmie").unwrap();
-            },
-        )
+        let result = render_with_includes(r#"{% include "row.atl" %}"#, dir, |_, ctx| {
+            ctx.set("name", "Jimmie").unwrap();
+        })
         .unwrap();
         assert_eq!(result, "Jimmie");
     }
@@ -1313,28 +1199,19 @@ service {{ entity.name.pascal }}Service {
     #[test]
     fn test_string_literal_emits_literal_delimiters() {
         // The motivating case: `{{ "{{ var }}" }}` produces `{{ var }}`
-        let result = render_simple(
-            r#"${{ "{{ github.event.inputs.x }}" }}"#,
-            |_, _| {},
-        );
+        let result = render_simple(r#"${{ "{{ github.event.inputs.x }}" }}"#, |_, _| {});
         assert_eq!(result, "${{ github.event.inputs.x }}");
     }
 
     #[test]
     fn test_string_concat_emits_closing_braces() {
-        let result = render_simple(
-            r#"{{ "}" .. "}" }}"#,
-            |_, _| {},
-        );
+        let result = render_simple(r#"{{ "}" .. "}" }}"#, |_, _| {});
         assert_eq!(result, "}}");
     }
 
     #[test]
     fn test_long_string_emits_raw_content() {
-        let result = render_simple(
-            "{{ [[ raw }} text ]] }}",
-            |_, _| {},
-        );
+        let result = render_simple("{{ [[ raw }} text ]] }}", |_, _| {});
         assert_eq!(result, " raw }} text ");
     }
 
@@ -1354,7 +1231,10 @@ service {{ entity.name.pascal }}Service {
 
     #[test]
     fn test_builtin_long_form_aliases() {
-        let result = render_simple("{{ LEFT_EXPR }} v {{ RIGHT_EXPR }} and {{ LEFT_STMT }} s {{ RIGHT_STMT }}", |_, _| {});
+        let result = render_simple(
+            "{{ LEFT_EXPR }} v {{ RIGHT_EXPR }} and {{ LEFT_STMT }} s {{ RIGHT_STMT }}",
+            |_, _| {},
+        );
         assert_eq!(result, "{{ v }} and {% s %}");
     }
 
@@ -1373,7 +1253,9 @@ service {{ entity.name.pascal }}Service {
     fn test_raw_block_with_context_around_it() {
         let result = render_simple(
             "{{ name }} {% raw %}{{ not_evaluated }}{% endraw %} {{ name }}",
-            |_, ctx| { ctx.set("name", "ok").unwrap(); },
+            |_, ctx| {
+                ctx.set("name", "ok").unwrap();
+            },
         );
         assert_eq!(result, "ok {{ not_evaluated }} ok");
     }
@@ -1384,10 +1266,9 @@ service {{ entity.name.pascal }}Service {
     fn test_builtin_constants_mixed_with_context() {
         // Escape constants and context variables coexist: LE/RE produce
         // literal delimiters while context vars resolve normally.
-        let result = render_simple(
-            "{{ LE }} {{ name }} {{ RE }}",
-            |_, ctx| { ctx.set("name", "project").unwrap(); },
-        );
+        let result = render_simple("{{ LE }} {{ name }} {{ RE }}", |_, ctx| {
+            ctx.set("name", "project").unwrap();
+        });
         assert_eq!(result, "{{ project }}");
     }
 }

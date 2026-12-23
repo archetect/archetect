@@ -2,17 +2,16 @@ use std::sync::mpsc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use camino::Utf8PathBuf;
 use archetect_api::{
-    sync_io_channel, ClientIoHandle, ClientMessage, ContextMap, ContextValue, ScriptMessage,
-    SyncClientIoHandle, BoolPromptInfo, EditorPromptInfo, IntPromptInfo, ListPromptInfo,
-    MultiSelectPromptInfo, SelectPromptInfo, TextPromptInfo,
-    WriteFileInfo,
+    sync_io_channel, BoolPromptInfo, ClientIoHandle, ClientMessage, ContextMap, ContextValue, EditorPromptInfo,
+    IntPromptInfo, ListPromptInfo, MultiSelectPromptInfo, ScriptMessage, SelectPromptInfo, SyncClientIoHandle,
+    TextPromptInfo, WriteFileInfo,
 };
 use archetect_core::archetype::render_context::RenderContext;
 use archetect_core::configuration::Configuration;
 use archetect_core::errors::ArchetectError;
 use archetect_core::Archetect;
+use camino::Utf8PathBuf;
 
 pub fn get_archetype_path(rs_file: &str) -> Utf8PathBuf {
     let rust_file = Utf8PathBuf::from(rs_file);
@@ -34,7 +33,6 @@ impl TestHarness {
         test_file: &str,
         configuration: Configuration,
         render_context: RenderContext,
-
     ) -> Result<TestHarness, ArchetectError> {
         let archetype_dir = get_archetype_path(test_file);
 
@@ -56,7 +54,10 @@ impl TestHarness {
             }
         });
 
-        Ok(TestHarness { handle: client_handle, status_rx })
+        Ok(TestHarness {
+            handle: client_handle,
+            status_rx,
+        })
     }
 
     pub fn respond(&self, response: ClientMessage) {
@@ -68,7 +69,9 @@ impl TestHarness {
     }
 
     pub fn render_succeeded(&self) -> bool {
-        self.status_rx.recv_timeout(Duration::from_millis(100)).expect("Expected Render Status")
+        self.status_rx
+            .recv_timeout(Duration::from_millis(100))
+            .expect("Expected Render Status")
     }
 
     // --- Typed prompt expectations ---
@@ -210,9 +213,7 @@ impl TestHarness {
     }
 
     pub fn respond_array(&self, values: Vec<&str>) {
-        self.respond(ClientMessage::Array(
-            values.into_iter().map(String::from).collect(),
-        ));
+        self.respond(ClientMessage::Array(values.into_iter().map(String::from).collect()));
     }
 
     pub fn respond_none(&self) {

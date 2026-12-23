@@ -28,8 +28,7 @@ pub fn to_class_case(non_class_case_string: &str) -> String {
         concat_num: false,
     };
     let class_plural = to_case_camel_like(non_class_case_string, options);
-    let split: (&str, &str) =
-        class_plural.split_at(class_plural.rfind(char::is_uppercase).unwrap_or(0));
+    let split: (&str, &str) = class_plural.split_at(class_plural.rfind(char::is_uppercase).unwrap_or(0));
     format!("{}{}", split.0, to_singular(split.1))
 }
 
@@ -161,8 +160,7 @@ mod tests {
 
     #[test]
     fn wrapped_in_bad_chars() {
-        let convertable_string: String =
-            "-!#$%wrapped in bad chars&*^*&(&*^&(<><?>><?><>))".to_owned();
+        let convertable_string: String = "-!#$%wrapped in bad chars&*^*&(&*^&(<><?>><?><>))".to_owned();
         let expected: String = "WrappedInBadChar".to_owned();
         assert_eq!(to_class_case(&convertable_string), expected)
     }

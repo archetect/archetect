@@ -54,7 +54,11 @@ mod configuration_tests {
         use clap::{Arg, Command};
         let cmd = Command::new("test")
             .arg(Arg::new("config-file").long("config-file").action(clap::ArgAction::Set))
-            .arg(Arg::new("force-update").long("force-update").action(clap::ArgAction::SetTrue))
+            .arg(
+                Arg::new("force-update")
+                    .long("force-update")
+                    .action(clap::ArgAction::SetTrue),
+            )
             .arg(Arg::new("offline").long("offline").action(clap::ArgAction::SetTrue))
             .arg(Arg::new("headless").long("headless").action(clap::ArgAction::SetTrue))
             .arg(Arg::new("local").long("local").action(clap::ArgAction::SetTrue))
@@ -95,7 +99,7 @@ mod configuration_tests {
 
     #[test]
     fn test_config_chain_minimal() {
-        use config::{Config, File, FileFormat, Environment};
+        use config::{Config, Environment, File, FileFormat};
 
         let ctx = TestContext::new();
         let _args = empty_args();
@@ -103,8 +107,7 @@ mod configuration_tests {
         let default_config_yaml = Configuration::default().to_yaml();
 
         // Step 1: Just default config
-        let config = Config::builder()
-            .add_source(File::from_str(&default_config_yaml, FileFormat::Yaml));
+        let config = Config::builder().add_source(File::from_str(&default_config_yaml, FileFormat::Yaml));
         let result1: Configuration = config.build().unwrap().try_deserialize().unwrap();
 
         // Test if it's an environment variable issue
@@ -142,7 +145,11 @@ mod configuration_tests {
         let config_builder = Config::builder()
             .add_source(File::from_str(&default_config_yaml, FileFormat::Yaml))
             .add_source(File::with_name(ctx.layout.configuration_path().as_str()).required(false))
-            .add_source(File::with_name(dot_config_full_path.to_str().unwrap()).format(FileFormat::Yaml).required(false));
+            .add_source(
+                File::with_name(dot_config_full_path.to_str().unwrap())
+                    .format(FileFormat::Yaml)
+                    .required(false),
+            );
 
         let built_config = config_builder.build().unwrap();
         let result3a: Configuration = built_config.try_deserialize().unwrap();
@@ -159,10 +166,12 @@ mod configuration_tests {
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 headless: true
 offline: true
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -177,17 +186,22 @@ offline: true
         let args = empty_args();
 
         // Test 1: Only system config
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 offline: true
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
         assert!(config.offline());
 
         // Test 2: System + local config
-        ctx.write_local_config(&format!("{}.yaml", DOT_CONFIGURATION_FILE), r#"
+        ctx.write_local_config(
+            &format!("{}.yaml", DOT_CONFIGURATION_FILE),
+            r#"
 headless: false
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -202,7 +216,8 @@ headless: false
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 catalog:
   global-only:
     description: "Global Only"
@@ -210,20 +225,30 @@ catalog:
   shared-name:
     description: "Global Version"
     source: "https://example.com/global-shared.git"
-"#);
+"#,
+        );
 
-        ctx.write_local_config(".archetect.yaml", r#"
+        ctx.write_local_config(
+            ".archetect.yaml",
+            r#"
 catalog:
   project-only:
     description: "Project Only"
     source: "https://example.com/project.git"
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
         let catalog = config.catalog().expect("catalog should be set");
 
-        assert!(!catalog.contains_key("global-only"), "Global catalog should be replaced");
-        assert!(!catalog.contains_key("shared-name"), "Global catalog should be replaced");
+        assert!(
+            !catalog.contains_key("global-only"),
+            "Global catalog should be replaced"
+        );
+        assert!(
+            !catalog.contains_key("shared-name"),
+            "Global catalog should be replaced"
+        );
         assert!(catalog.contains_key("project-only"));
         assert_eq!(catalog.len(), 1);
     }
@@ -234,12 +259,14 @@ catalog:
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 catalog:
   global-entry:
     description: "Global"
     source: "https://example.com/global.git"
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
         let catalog = config.catalog().expect("catalog should be set");
@@ -258,7 +285,8 @@ catalog:
 
         // Declared in a deliberately non-alphabetical order, and the second
         // entry collides by name with the built-in default catalog entry.
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 catalog:
   p6m:
     description: "P6M Catalog"
@@ -266,7 +294,8 @@ catalog:
   archetect:
     description: "Archetect Catalog"
     source: "https://example.com/archetect.git"
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
         let catalog = config.catalog().expect("catalog should be set");
@@ -287,16 +316,20 @@ catalog:
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 catalog:
   system-only:
     description: "System"
     source: "https://example.com/system.git"
-"#);
+"#,
+        );
 
         let etc_d = ctx.layout.etc_d_dir();
         fs::create_dir_all(&etc_d).unwrap();
-        fs::write(etc_d.join("catalog.yaml"), r#"
+        fs::write(
+            etc_d.join("catalog.yaml"),
+            r#"
 catalog:
   zebra:
     description: "Zebra"
@@ -304,14 +337,19 @@ catalog:
   apple:
     description: "Apple"
     source: "https://example.com/apple.git"
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
         let catalog = config.catalog().expect("catalog should be set");
 
         let order: Vec<&str> = catalog.keys().map(String::as_str).collect();
         assert_eq!(order, vec!["zebra", "apple"]);
-        assert!(!catalog.contains_key("system-only"), "etc.d catalog should replace system catalog");
+        assert!(
+            !catalog.contains_key("system-only"),
+            "etc.d catalog should replace system catalog"
+        );
     }
 
     /// In v3, multiple project config variants in the same directory is an error.
@@ -320,20 +358,27 @@ catalog:
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_local_config(&format!("{}.yaml", DOT_CONFIGURATION_FILE), r#"
+        ctx.write_local_config(
+            &format!("{}.yaml", DOT_CONFIGURATION_FILE),
+            r#"
 headless: true
-"#);
+"#,
+        );
 
-        ctx.write_local_config(&format!("{}.yaml", CONFIGURATION_FILE), r#"
+        ctx.write_local_config(
+            &format!("{}.yaml", CONFIGURATION_FILE),
+            r#"
 headless: false
-"#);
+"#,
+        );
 
         let result = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args);
         let err = result.expect_err("Expected an error when multiple project config variants exist");
         let msg = err.to_string();
         assert!(
             msg.contains("Multiple archetect config files found"),
-            "Error message should mention multiple config files: {}", msg
+            "Error message should mention multiple config files: {}",
+            msg
         );
         assert!(msg.contains("archetect.yaml"));
         assert!(msg.contains(".archetect.yaml"));
@@ -343,16 +388,20 @@ headless: false
     fn test_cli_args_override_all() {
         let ctx = TestContext::new();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 headless: true
 offline: false
-"#);
+"#,
+        );
 
         use clap::{Arg, Command};
         let cmd = Command::new("test")
             .arg(Arg::new("headless").long("headless").action(clap::ArgAction::SetTrue))
             .arg(Arg::new("offline").long("offline").action(clap::ArgAction::SetTrue));
-        let args = cmd.try_get_matches_from(vec!["test", "--headless", "--offline"]).unwrap();
+        let args = cmd
+            .try_get_matches_from(vec!["test", "--headless", "--offline"])
+            .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -365,17 +414,22 @@ offline: false
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 answers:
   system_answer: "system_value"
   shared_answer: "system_shared"
-"#);
+"#,
+        );
 
-        ctx.write_local_config(&format!("{}.yaml", DOT_CONFIGURATION_FILE), r#"
+        ctx.write_local_config(
+            &format!("{}.yaml", DOT_CONFIGURATION_FILE),
+            r#"
 answers:
   local_answer: "local_value"
   shared_answer: "local_shared"
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -394,19 +448,20 @@ answers:
         let ctx = TestContext::new();
 
         let custom_config_path = ctx.temp_dir.path().join("custom.yaml");
-        fs::write(&custom_config_path, r#"
+        fs::write(
+            &custom_config_path,
+            r#"
 headless: true
 offline: true
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         use clap::{Arg, Command};
-        let cmd = Command::new("test")
-            .arg(Arg::new("config-file").long("config-file").value_name("FILE"));
-        let args = cmd.try_get_matches_from(vec![
-            "test",
-            "--config-file",
-            custom_config_path.to_str().unwrap()
-        ]).unwrap();
+        let cmd = Command::new("test").arg(Arg::new("config-file").long("config-file").value_name("FILE"));
+        let args = cmd
+            .try_get_matches_from(vec!["test", "--config-file", custom_config_path.to_str().unwrap()])
+            .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -421,20 +476,25 @@ offline: true
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 headless: true
 offline: true
 answers:
   level: "system"
   system_only: "system"
-"#);
+"#,
+        );
 
-        ctx.write_local_config(&format!("{}.yaml", DOT_CONFIGURATION_FILE), r#"
+        ctx.write_local_config(
+            &format!("{}.yaml", DOT_CONFIGURATION_FILE),
+            r#"
 headless: false
 answers:
   level: "project"
   project_only: "project"
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -455,18 +515,26 @@ answers:
         let etc_d_dir = ctx.layout.etc_d_dir();
         fs::create_dir_all(&etc_d_dir).unwrap();
 
-        fs::write(etc_d_dir.join("10-first.yaml"), r#"
+        fs::write(
+            etc_d_dir.join("10-first.yaml"),
+            r#"
 headless: true
 answers:
   first_answer: "first_value"
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
-        fs::write(etc_d_dir.join("20-second.yaml"), r#"
+        fs::write(
+            etc_d_dir.join("20-second.yaml"),
+            r#"
 offline: true
 answers:
   second_answer: "second_value"
   first_answer: "overridden_first"
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -486,9 +554,13 @@ answers:
         let etc_d_dir = ctx.layout.etc_d_dir();
         fs::create_dir_all(&etc_d_dir).unwrap();
 
-        fs::write(etc_d_dir.join("config.yaml"), r#"
+        fs::write(
+            etc_d_dir.join("config.yaml"),
+            r#"
 offline: true
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
         assert!(config.offline());
@@ -514,18 +586,30 @@ offline: true
         let etc_d_dir = ctx.layout.etc_d_dir();
         fs::create_dir_all(&etc_d_dir).unwrap();
 
-        fs::write(etc_d_dir.join("config.yaml"), r#"
+        fs::write(
+            etc_d_dir.join("config.yaml"),
+            r#"
 headless: true
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
-        fs::write(etc_d_dir.join("config.yml"), r#"
+        fs::write(
+            etc_d_dir.join("config.yml"),
+            r#"
 offline: true
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         // This should be ignored (wrong extension)
-        fs::write(etc_d_dir.join("config.txt"), r#"
+        fs::write(
+            etc_d_dir.join("config.txt"),
+            r#"
 headless: false
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -540,19 +624,24 @@ headless: false
         let temp_dir = tempfile::TempDir::new().unwrap();
         let config_file = temp_dir.path().join("test.yaml");
 
-        fs::write(&config_file, r#"
+        fs::write(
+            &config_file,
+            r#"
 headless: true
 offline: true
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let default_yaml = Configuration::default().to_yaml();
 
         let config = Config::builder()
-            .add_source(File::from_str(
-                &default_yaml,
-                FileFormat::Yaml,
-            ))
-            .add_source(File::with_name(config_file.to_str().unwrap()).format(FileFormat::Yaml).required(true))
+            .add_source(File::from_str(&default_yaml, FileFormat::Yaml))
+            .add_source(
+                File::with_name(config_file.to_str().unwrap())
+                    .format(FileFormat::Yaml)
+                    .required(true),
+            )
             .build()
             .unwrap();
 
@@ -569,10 +658,14 @@ offline: true
         let temp_dir = tempfile::TempDir::new().unwrap();
         let etc_d_file = temp_dir.path().join("test.yaml");
 
-        fs::write(&etc_d_file, r#"
+        fs::write(
+            &etc_d_file,
+            r#"
 headless: true
 offline: true
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let default_yaml = Configuration::default().to_yaml();
         let args = empty_args();
@@ -581,11 +674,23 @@ offline: true
             .add_source(File::from_str(&default_yaml, FileFormat::Yaml))
             .add_source(File::with_name("/nonexistent/file1").required(false))
             .add_source(File::with_name("/nonexistent/file2").required(false))
-            .add_source(File::with_name(etc_d_file.to_str().unwrap()).format(FileFormat::Yaml).required(false));
+            .add_source(
+                File::with_name(etc_d_file.to_str().unwrap())
+                    .format(FileFormat::Yaml)
+                    .required(false),
+            );
 
         let mut mappings = std::collections::HashMap::new();
-        mappings.insert("headless".into(), crate::configuration::ArgExtractor::Flag { path: "headless".into() });
-        mappings.insert("offline".into(), crate::configuration::ArgExtractor::Flag { path: "offline".into() });
+        mappings.insert(
+            "headless".into(),
+            crate::configuration::ArgExtractor::Flag {
+                path: "headless".into(),
+            },
+        );
+        mappings.insert(
+            "offline".into(),
+            crate::configuration::ArgExtractor::Flag { path: "offline".into() },
+        );
 
         let config = config.add_source(crate::configuration::ClapSource::new(args, mappings));
         let config = config.build().unwrap();
@@ -609,10 +714,14 @@ offline: true
         assert!(etc_d_dir.to_string().ends_with("/etc.d"));
 
         fs::create_dir_all(&etc_d_dir).unwrap();
-        fs::write(etc_d_dir.join("test.yaml"), r#"
+        fs::write(
+            etc_d_dir.join("test.yaml"),
+            r#"
 answers:
   test_answer: "test_value"
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -627,18 +736,23 @@ answers:
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 switches:
   - github
   - docker
-"#);
+"#,
+        );
         // Project layer overlays per-item instead of replacing the array:
         // docker is negated, postgres added, github survives untouched.
-        ctx.write_local_config(".archetect.yaml", r#"
+        ctx.write_local_config(
+            ".archetect.yaml",
+            r#"
 switches:
   - postgres
   - docker=false
-"#);
+"#,
+        );
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -652,17 +766,23 @@ switches:
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 switches:
   - github
-"#);
+"#,
+        );
         let etc_d_dir = ctx.layout.etc_d_dir();
         fs::create_dir_all(&etc_d_dir).unwrap();
-        fs::write(etc_d_dir.join("10-team.yaml"), r#"
+        fs::write(
+            etc_d_dir.join("10-team.yaml"),
+            r#"
 switches:
   - kubernetes
   - github=false
-"#).unwrap();
+"#,
+        )
+        .unwrap();
 
         let config = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap();
 
@@ -676,10 +796,12 @@ switches:
         let ctx = TestContext::new();
         let args = empty_args();
 
-        ctx.write_system_config(r#"
+        ctx.write_system_config(
+            r#"
 switches:
   - github=maybe
-"#);
+"#,
+        );
 
         let err = load_user_config_with_cwd(&ctx.layout, Some(ctx.cwd()), &args).unwrap_err();
         assert!(err.to_string().contains("github=maybe"));

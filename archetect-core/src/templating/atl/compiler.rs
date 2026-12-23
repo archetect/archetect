@@ -168,9 +168,7 @@ fn compile_body(
                 // strip the first newline at the start of this text.
                 if i > 0 {
                     let prev = &tokens[i - 1];
-                    if has_trim_right(prev)
-                        || (opts.trim_blocks && is_block_token(prev))
-                    {
+                    if has_trim_right(prev) || (opts.trim_blocks && is_block_token(prev)) {
                         text_ref = trim_leading_whitespace(text_ref);
                     }
                 }
@@ -184,10 +182,7 @@ fn compile_body(
                 // lstrip_blocks: if the next token is a logic/include, strip
                 // the spaces/tabs immediately preceding it on its own line.
                 // Operates on the line containing the next block tag.
-                if opts.lstrip_blocks
-                    && i + 1 < token_count
-                    && is_block_token(&tokens[i + 1])
-                {
+                if opts.lstrip_blocks && i + 1 < token_count && is_block_token(&tokens[i + 1]) {
                     let stripped = lstrip_block_tail(text_ref);
                     if stripped.len() != text_ref.len() {
                         owned = Some(stripped.to_string());
@@ -251,12 +246,10 @@ fn compile_body(
                 result.map_err(|e| match e {
                     // Already chained — leave as-is so the chain reads
                     // outermost-first without re-wrapping.
-                    TemplateCompileError::IncludeChain { .. } => {
-                        TemplateCompileError::IncludeChain {
-                            include_path: path.clone(),
-                            source: Box::new(e),
-                        }
-                    }
+                    TemplateCompileError::IncludeChain { .. } => TemplateCompileError::IncludeChain {
+                        include_path: path.clone(),
+                        source: Box::new(e),
+                    },
                     other => TemplateCompileError::IncludeChain {
                         include_path: path.clone(),
                         source: Box::new(other),
@@ -299,9 +292,15 @@ fn make_lua_safe(expr: &str) -> String {
 
     // If the expression contains operators, function calls, or brackets, leave it as-is.
     // These are already Lua code that should not be transformed.
-    if expr.contains('(') || expr.contains('[') || expr.contains(' ')
-        || expr.contains('+') || expr.contains('*') || expr.contains('/')
-        || expr.contains('%') || expr.contains('"') || expr.contains('\'')
+    if expr.contains('(')
+        || expr.contains('[')
+        || expr.contains(' ')
+        || expr.contains('+')
+        || expr.contains('*')
+        || expr.contains('/')
+        || expr.contains('%')
+        || expr.contains('"')
+        || expr.contains('\'')
         || expr.contains(',')
     {
         return expr.to_string();
@@ -659,12 +658,7 @@ fn try_range_sugar(var: &str, iterable: &str) -> Option<String> {
         // range(N) → for i = 0, (N) - 1 do
         1 => Some(format!("for {} = 0, ({}) - 1 do", var, args[0].trim())),
         // range(A, B) → for i = A, (B) - 1 do
-        2 => Some(format!(
-            "for {} = {}, ({}) - 1 do",
-            var,
-            args[0].trim(),
-            args[1].trim(),
-        )),
+        2 => Some(format!("for {} = {}, ({}) - 1 do", var, args[0].trim(), args[1].trim(),)),
         // range(A, B, S) → for i = A, (B) - 1, S do
         3 => Some(format!(
             "for {} = {}, ({}) - 1, {} do",
@@ -735,8 +729,7 @@ fn find_keyword(text: &str, keyword: &str) -> Option<usize> {
     while i + kw.len() <= bytes.len() {
         if &bytes[i..i + kw.len()] == kw {
             let before_ok = i == 0 || !is_ident_byte(bytes[i - 1]);
-            let after_ok =
-                i + kw.len() == bytes.len() || !is_ident_byte(bytes[i + kw.len()]);
+            let after_ok = i + kw.len() == bytes.len() || !is_ident_byte(bytes[i + kw.len()]);
             if before_ok && after_ok {
                 return Some(i);
             }
@@ -770,12 +763,7 @@ fn apply_filters(expr: &str, filters: &[Filter]) -> String {
         if filter.args.is_empty() {
             result = format!("__filters.{}({})", filter.name, result);
         } else {
-            result = format!(
-                "__filters.{}({}, {})",
-                filter.name,
-                result,
-                filter.args.join(", ")
-            );
+            result = format!("__filters.{}({}, {})", filter.name, result, filter.args.join(", "));
         }
     }
     result
@@ -872,8 +860,8 @@ fn trim_trailing_whitespace(s: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::tokenizer::Tokenizer;
+    use super::*;
 
     /// Test helper — runs the compiler with a disabled include resolver,
     /// default options, and unwraps. Tests in this module are only
@@ -899,15 +887,24 @@ mod tests {
 
     #[test]
     fn test_apply_filters_one() {
-        let filters = vec![Filter { name: "upper".to_string(), args: vec![] }];
+        let filters = vec![Filter {
+            name: "upper".to_string(),
+            args: vec![],
+        }];
         assert_eq!(apply_filters("name", &filters), "__filters.upper(name)");
     }
 
     #[test]
     fn test_apply_filters_chain() {
         let filters = vec![
-            Filter { name: "snake_case".to_string(), args: vec![] },
-            Filter { name: "upper".to_string(), args: vec![] },
+            Filter {
+                name: "snake_case".to_string(),
+                args: vec![],
+            },
+            Filter {
+                name: "upper".to_string(),
+                args: vec![],
+            },
         ];
         assert_eq!(
             apply_filters("name", &filters),
@@ -921,17 +918,20 @@ mod tests {
             name: "truncate".to_string(),
             args: vec!["40".to_string(), "\"...\"".to_string()],
         }];
-        assert_eq!(
-            apply_filters("name", &filters),
-            "__filters.truncate(name, 40, \"...\")"
-        );
+        assert_eq!(apply_filters("name", &filters), "__filters.truncate(name, 40, \"...\")");
     }
 
     #[test]
     fn test_apply_filters_chain_with_args() {
         let filters = vec![
-            Filter { name: "truncate".to_string(), args: vec!["10".to_string()] },
-            Filter { name: "upper".to_string(), args: vec![] },
+            Filter {
+                name: "truncate".to_string(),
+                args: vec!["10".to_string()],
+            },
+            Filter {
+                name: "upper".to_string(),
+                args: vec![],
+            },
         ];
         assert_eq!(
             apply_filters("name", &filters),
@@ -1113,18 +1113,12 @@ message {{ entity.name.pascal }} {
 
     #[test]
     fn test_sugar_range_one_arg() {
-        assert_eq!(
-            rewrite_sugar("for i in range(10)").unwrap(),
-            "for i = 0, (10) - 1 do"
-        );
+        assert_eq!(rewrite_sugar("for i in range(10)").unwrap(), "for i = 0, (10) - 1 do");
     }
 
     #[test]
     fn test_sugar_range_two_args() {
-        assert_eq!(
-            rewrite_sugar("for i in range(1, 5)").unwrap(),
-            "for i = 1, (5) - 1 do"
-        );
+        assert_eq!(rewrite_sugar("for i in range(1, 5)").unwrap(), "for i = 1, (5) - 1 do");
     }
 
     #[test]
@@ -1157,14 +1151,8 @@ message {{ entity.name.pascal }} {
 
     #[test]
     fn test_sugar_if_auto_appends_then() {
-        assert_eq!(
-            rewrite_sugar("if x").unwrap(),
-            "if x then"
-        );
-        assert_eq!(
-            rewrite_sugar("if x > 0").unwrap(),
-            "if x > 0 then"
-        );
+        assert_eq!(rewrite_sugar("if x").unwrap(), "if x then");
+        assert_eq!(rewrite_sugar("if x > 0").unwrap(), "if x > 0 then");
         assert_eq!(
             rewrite_sugar("if components and components.license").unwrap(),
             "if components and components.license then"
@@ -1173,14 +1161,8 @@ message {{ entity.name.pascal }} {
 
     #[test]
     fn test_sugar_elseif_auto_appends_then() {
-        assert_eq!(
-            rewrite_sugar("elseif y").unwrap(),
-            "elseif y then"
-        );
-        assert_eq!(
-            rewrite_sugar("elseif x ~= nil").unwrap(),
-            "elseif x ~= nil then"
-        );
+        assert_eq!(rewrite_sugar("elseif y").unwrap(), "elseif y then");
+        assert_eq!(rewrite_sugar("elseif x ~= nil").unwrap(), "elseif x ~= nil then");
     }
 
     #[test]
@@ -1193,35 +1175,23 @@ message {{ entity.name.pascal }} {
 
     #[test]
     fn test_optional_chain_simple() {
-        assert_eq!(
-            expand_optional_chain("a?.b"),
-            "(a and a.b)"
-        );
+        assert_eq!(expand_optional_chain("a?.b"), "(a and a.b)");
     }
 
     #[test]
     fn test_optional_chain_three_segments() {
-        assert_eq!(
-            expand_optional_chain("a?.b?.c"),
-            "(a and a.b and a.b.c)"
-        );
+        assert_eq!(expand_optional_chain("a?.b?.c"), "(a and a.b and a.b.c)");
     }
 
     #[test]
     fn test_optional_chain_mixed_dot_and_optional() {
         // Plain `.` between `?.` boundaries is normal Lua access.
-        assert_eq!(
-            expand_optional_chain("a.b?.c.d"),
-            "(a.b and a.b.c.d)"
-        );
+        assert_eq!(expand_optional_chain("a.b?.c.d"), "(a.b and a.b.c.d)");
     }
 
     #[test]
     fn test_optional_chain_deep() {
-        assert_eq!(
-            expand_optional_chain("a?.b.c?.d"),
-            "(a and a.b.c and a.b.c.d)"
-        );
+        assert_eq!(expand_optional_chain("a?.b.c?.d"), "(a and a.b.c and a.b.c.d)");
     }
 
     #[test]

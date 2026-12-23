@@ -66,12 +66,15 @@ impl ModelBuilder {
 
     /// Add a field to an existing entity. Creates the entity if it doesn't exist.
     pub fn add_field(&mut self, entity_name: &str, field_name: impl Into<String>, raw: RawField) {
-        let entity = self.entities.entry(entity_name.to_string()).or_insert_with(|| RawEntity {
-            fields: Some(BTreeMap::new()),
-            events: None,
-            operations: None,
-            description: None,
-        });
+        let entity = self
+            .entities
+            .entry(entity_name.to_string())
+            .or_insert_with(|| RawEntity {
+                fields: Some(BTreeMap::new()),
+                events: None,
+                operations: None,
+                description: None,
+            });
         entity
             .fields
             .get_or_insert_with(BTreeMap::new)
@@ -79,7 +82,12 @@ impl ModelBuilder {
     }
 
     /// Add a simple typed field (e.g., "name" → "String").
-    pub fn add_simple_field(&mut self, entity_name: &str, field_name: impl Into<String>, field_type: impl Into<String>) {
+    pub fn add_simple_field(
+        &mut self,
+        entity_name: &str,
+        field_name: impl Into<String>,
+        field_type: impl Into<String>,
+    ) {
         self.add_field(entity_name, field_name, RawField::Shorthand(field_type.into()));
     }
 
@@ -112,12 +120,7 @@ impl ModelBuilder {
     }
 
     /// Add a boundary.
-    pub fn add_boundary(
-        &mut self,
-        name: impl Into<String>,
-        boundary_type: impl Into<String>,
-        owns: Vec<String>,
-    ) {
+    pub fn add_boundary(&mut self, name: impl Into<String>, boundary_type: impl Into<String>, owns: Vec<String>) {
         let name = name.into();
         self.boundaries.insert(
             name.clone(),
@@ -135,12 +138,7 @@ impl ModelBuilder {
     }
 
     /// Add an interface between two boundaries.
-    pub fn add_interface(
-        &mut self,
-        from: impl Into<String>,
-        to: impl Into<String>,
-        style: impl Into<String>,
-    ) {
+    pub fn add_interface(&mut self, from: impl Into<String>, to: impl Into<String>, style: impl Into<String>) {
         self.interfaces.push(Interface {
             from: from.into(),
             to: to.into(),
@@ -187,9 +185,7 @@ mod tests {
 
     #[test]
     fn test_builder_basic() {
-        let mut builder = ModelBuilder::new()
-            .organization("acme")
-            .solution("test");
+        let mut builder = ModelBuilder::new().organization("acme").solution("test");
 
         builder.add_entity("Customer");
         builder.add_simple_field("Customer", "name", "String");

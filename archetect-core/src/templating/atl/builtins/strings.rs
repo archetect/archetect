@@ -28,39 +28,32 @@ pub fn register(lua: &Lua, filters: &Table) -> LuaResult<()> {
     // when truncation occurred. Counts Unicode code points (chars), not bytes.
     filters.set(
         "truncate",
-        lua.create_function(
-            |_, (s, n, suffix): (String, i64, Option<String>)| {
-                if n < 0 {
-                    return Err(LuaError::RuntimeError(format!(
-                        "filter `truncate`: length must be non-negative, got {}",
-                        n
-                    )));
-                }
-                let n = n as usize;
-                let chars: Vec<char> = s.chars().collect();
-                if chars.len() <= n {
-                    return Ok(s);
-                }
-                let mut out: String = chars.into_iter().take(n).collect();
-                out.push_str(&suffix.unwrap_or_else(|| "…".to_string()));
-                Ok(out)
-            },
-        )?,
+        lua.create_function(|_, (s, n, suffix): (String, i64, Option<String>)| {
+            if n < 0 {
+                return Err(LuaError::RuntimeError(format!(
+                    "filter `truncate`: length must be non-negative, got {}",
+                    n
+                )));
+            }
+            let n = n as usize;
+            let chars: Vec<char> = s.chars().collect();
+            if chars.len() <= n {
+                return Ok(s);
+            }
+            let mut out: String = chars.into_iter().take(n).collect();
+            out.push_str(&suffix.unwrap_or_else(|| "…".to_string()));
+            Ok(out)
+        })?,
     )?;
 
     // replace(s, from, to) — string replace, all occurrences
     filters.set(
         "replace",
-        lua.create_function(|_, (s, from, to): (String, String, String)| {
-            Ok(s.replace(&from, &to))
-        })?,
+        lua.create_function(|_, (s, from, to): (String, String, String)| Ok(s.replace(&from, &to)))?,
     )?;
 
     // trim(s) — strip leading and trailing whitespace
-    filters.set(
-        "trim",
-        lua.create_function(|_, s: String| Ok(s.trim().to_string()))?,
-    )?;
+    filters.set("trim", lua.create_function(|_, s: String| Ok(s.trim().to_string()))?)?;
 
     filters.set(
         "trim_start",

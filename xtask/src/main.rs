@@ -102,7 +102,15 @@ fn main() -> Result<()> {
 
         Commands::Clippy => {
             sweep()?;
-            cargo(&["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"])?;
+            cargo(&[
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--all-features",
+                "--",
+                "-D",
+                "warnings",
+            ])?;
         }
 
         Commands::Fmt { check } => {

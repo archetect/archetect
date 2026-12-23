@@ -189,10 +189,7 @@ mod tests {
 
     #[test]
     fn test_value_plain_string() {
-        assert_eq!(
-            parse_answer_value("hello"),
-            ContextValue::String("hello".to_owned())
-        );
+        assert_eq!(parse_answer_value("hello"), ContextValue::String("hello".to_owned()));
     }
 
     #[test]
@@ -235,19 +232,13 @@ mod tests {
 
     #[test]
     fn test_value_empty_string() {
-        assert_eq!(
-            parse_answer_value(""),
-            ContextValue::String(String::new())
-        );
+        assert_eq!(parse_answer_value(""), ContextValue::String(String::new()));
     }
 
     #[test]
     fn test_value_quoted_integer_stays_string() {
         // YAML: "42" is a quoted string, not an integer
-        assert_eq!(
-            parse_answer_value("\"42\""),
-            ContextValue::String("42".to_owned())
-        );
+        assert_eq!(parse_answer_value("\"42\""), ContextValue::String("42".to_owned()));
     }
 
     #[test]
@@ -306,10 +297,7 @@ mod tests {
         let result = parse_answer_value("{host: localhost, port: 5432}");
         match result {
             ContextValue::Map(map) => {
-                assert_eq!(
-                    map.get("host"),
-                    Some(&ContextValue::String("localhost".to_owned()))
-                );
+                assert_eq!(map.get("host"), Some(&ContextValue::String("localhost".to_owned())));
                 assert_eq!(map.get("port"), Some(&ContextValue::Integer(5432)));
             }
             other => panic!("Expected Map, got {:?}", other),
@@ -322,28 +310,18 @@ mod tests {
     fn test_insert_simple_key() {
         let mut map = ContextMap::new();
         insert_dotted(&mut map, "name", ContextValue::String("hello".to_owned()));
-        assert_eq!(
-            map.get("name"),
-            Some(&ContextValue::String("hello".to_owned()))
-        );
+        assert_eq!(map.get("name"), Some(&ContextValue::String("hello".to_owned())));
     }
 
     #[test]
     fn test_insert_dotted_key() {
         let mut map = ContextMap::new();
-        insert_dotted(
-            &mut map,
-            "db.host",
-            ContextValue::String("localhost".to_owned()),
-        );
+        insert_dotted(&mut map, "db.host", ContextValue::String("localhost".to_owned()));
         insert_dotted(&mut map, "db.port", ContextValue::Integer(5432));
 
         match map.get("db") {
             Some(ContextValue::Map(db)) => {
-                assert_eq!(
-                    db.get("host"),
-                    Some(&ContextValue::String("localhost".to_owned()))
-                );
+                assert_eq!(db.get("host"), Some(&ContextValue::String("localhost".to_owned())));
                 assert_eq!(db.get("port"), Some(&ContextValue::Integer(5432)));
             }
             other => panic!("Expected Map at 'db', got {:?}", other),
@@ -353,11 +331,7 @@ mod tests {
     #[test]
     fn test_insert_deeply_nested() {
         let mut map = ContextMap::new();
-        insert_dotted(
-            &mut map,
-            "a.b.c.d",
-            ContextValue::String("deep".to_owned()),
-        );
+        insert_dotted(&mut map, "a.b.c.d", ContextValue::String("deep".to_owned()));
 
         let a = map.get("a").unwrap().as_map().unwrap();
         let b = a.get("b").unwrap().as_map().unwrap();
@@ -370,18 +344,11 @@ mod tests {
         let mut map = ContextMap::new();
         map.insert("db".to_owned(), ContextValue::String("old".to_owned()));
 
-        insert_dotted(
-            &mut map,
-            "db.host",
-            ContextValue::String("localhost".to_owned()),
-        );
+        insert_dotted(&mut map, "db.host", ContextValue::String("localhost".to_owned()));
 
         match map.get("db") {
             Some(ContextValue::Map(db)) => {
-                assert_eq!(
-                    db.get("host"),
-                    Some(&ContextValue::String("localhost".to_owned()))
-                );
+                assert_eq!(db.get("host"), Some(&ContextValue::String("localhost".to_owned())));
             }
             other => panic!("Expected Map at 'db', got {:?}", other),
         }
@@ -390,30 +357,16 @@ mod tests {
     #[test]
     fn test_insert_dotted_preserves_siblings() {
         let mut map = ContextMap::new();
-        insert_dotted(
-            &mut map,
-            "db.host",
-            ContextValue::String("localhost".to_owned()),
-        );
+        insert_dotted(&mut map, "db.host", ContextValue::String("localhost".to_owned()));
         insert_dotted(&mut map, "db.port", ContextValue::Integer(5432));
-        insert_dotted(
-            &mut map,
-            "app.name",
-            ContextValue::String("myapp".to_owned()),
-        );
+        insert_dotted(&mut map, "app.name", ContextValue::String("myapp".to_owned()));
 
         let db = map.get("db").unwrap().as_map().unwrap();
-        assert_eq!(
-            db.get("host"),
-            Some(&ContextValue::String("localhost".to_owned()))
-        );
+        assert_eq!(db.get("host"), Some(&ContextValue::String("localhost".to_owned())));
         assert_eq!(db.get("port"), Some(&ContextValue::Integer(5432)));
 
         let app = map.get("app").unwrap().as_map().unwrap();
-        assert_eq!(
-            app.get("name"),
-            Some(&ContextValue::String("myapp".to_owned()))
-        );
+        assert_eq!(app.get("name"), Some(&ContextValue::String("myapp".to_owned())));
     }
 
     // ── a value is what was typed, unless written as YAML ──────────
@@ -421,9 +374,15 @@ mod tests {
     #[test]
     fn a_colon_in_a_plain_value_is_text_not_a_map() {
         let v = parse_answer_value("Sealed secrets: by reference");
-        assert!(matches!(v, ContextValue::String(ref s) if s == "Sealed secrets: by reference"), "{v:?}");
+        assert!(
+            matches!(v, ContextValue::String(ref s) if s == "Sealed secrets: by reference"),
+            "{v:?}"
+        );
         let url = parse_answer_value("git@github.com:anemnez/ladon.git");
-        assert!(matches!(url, ContextValue::String(ref s) if s == "git@github.com:anemnez/ladon.git"), "{url:?}");
+        assert!(
+            matches!(url, ContextValue::String(ref s) if s == "git@github.com:anemnez/ladon.git"),
+            "{url:?}"
+        );
     }
 
     #[test]

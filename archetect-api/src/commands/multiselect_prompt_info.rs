@@ -1,8 +1,8 @@
 use crate::commands::prompt_info::{PromptInfo, PromptInfoPageable};
 use crate::commands::prompt_option::PromptOption;
+use crate::PromptInfoItemsRestrictions;
 use serde::{Deserialize, Serialize};
 use std::ops::Deref;
-use crate::PromptInfoItemsRestrictions;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MultiSelectPromptInfo {
@@ -92,7 +92,7 @@ impl MultiSelectPromptInfo {
     ) -> Self {
         MultiSelectPromptInfo {
             message: message.into(),
-            key: key.map(|v|v.as_ref().to_string()),
+            key: key.map(|v| v.as_ref().to_string()),
             options: options.into_iter().map(Into::into).collect(),
             defaults: Default::default(),
             help: Default::default(),

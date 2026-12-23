@@ -51,10 +51,7 @@ pub fn build_catalog(entries: &[(&str, &str)]) -> LinkedHashMap<String, CatalogE
 
 /// Build a nested sub-catalog as a single entry (name + inner children).
 /// Used to exercise multi-segment catalog paths.
-pub fn build_nested_entry(
-    name: &str,
-    children: LinkedHashMap<String, CatalogEntry>,
-) -> (String, CatalogEntry) {
+pub fn build_nested_entry(name: &str, children: LinkedHashMap<String, CatalogEntry>) -> (String, CatalogEntry) {
     (
         name.to_string(),
         CatalogEntry {
@@ -93,10 +90,7 @@ impl TestServer {
 
     /// Like `start`, but lets the test declare an arbitrary catalog layout —
     /// useful for path-based resolution tests that need named or nested entries.
-    pub async fn start_with_catalog(
-        catalog: LinkedHashMap<String, CatalogEntry>,
-    ) -> anyhow::Result<Self> {
-
+    pub async fn start_with_catalog(catalog: LinkedHashMap<String, CatalogEntry>) -> anyhow::Result<Self> {
         // A minimal Archetect for the server prototype. Temp layout keeps
         // the cache/state out of the user's XDG dirs.
         let configuration = Configuration::default().with_catalog(catalog);
@@ -154,10 +148,7 @@ impl TestServer {
     /// receive stream plus a sender that the test drives to talk back.
     pub async fn open_stream(
         &mut self,
-    ) -> anyhow::Result<(
-        mpsc::Sender<grpc::ClientMessage>,
-        tonic::Streaming<grpc::ScriptMessage>,
-    )> {
+    ) -> anyhow::Result<(mpsc::Sender<grpc::ClientMessage>, tonic::Streaming<grpc::ScriptMessage>)> {
         let (client_tx, client_rx) = mpsc::channel(32);
         let stream = ReceiverStream::new(client_rx);
         let response = self.client.streaming_api(stream).await?;
@@ -181,19 +172,17 @@ pub mod msg {
         catalog_path: String,
     ) -> grpc::ClientMessage {
         grpc::ClientMessage {
-            message: Some(grpc::client_message::Message::Initialize(
-                grpc::Initialize {
-                    answers_yaml,
-                    switches: Vec::new(),
-                    use_defaults: Vec::new(),
-                    use_defaults_all: false,
-                    destination,
-                    catalog_path,
-                    // These harness renders exercise the streaming protocol,
-                    // not the capability gate; nothing here declares one.
-                    capabilities: Vec::new(),
-                },
-            )),
+            message: Some(grpc::client_message::Message::Initialize(grpc::Initialize {
+                answers_yaml,
+                switches: Vec::new(),
+                use_defaults: Vec::new(),
+                use_defaults_all: false,
+                destination,
+                catalog_path,
+                // These harness renders exercise the streaming protocol,
+                // not the capability gate; nothing here declares one.
+                capabilities: Vec::new(),
+            })),
         }
     }
 

@@ -3,10 +3,10 @@ use std::collections::HashSet;
 use linked_hash_map::LinkedHashMap;
 use log::{debug, info, warn};
 
-use crate::Archetect;
 use crate::errors::ArchetectError;
 use crate::manifest::{CatalogEntry, Manifest};
 use crate::source::SourceCommand;
+use crate::Archetect;
 
 /// Recursively walks a `Manifest` tree, resolving all catalog entry sources
 /// and following them into child manifests.
@@ -79,10 +79,7 @@ impl PreCacher {
     /// ref once (gated on `updates.refresh_interval`) and fetching only what moved. Takes entries
     /// rather than a `Manifest` because the server starts from its configured catalog, which has
     /// no manifest of its own.
-    pub fn refresh(
-        mut self,
-        entries: &LinkedHashMap<String, CatalogEntry>,
-    ) -> Result<PreCacheStats, ArchetectError> {
+    pub fn refresh(mut self, entries: &LinkedHashMap<String, CatalogEntry>) -> Result<PreCacheStats, ArchetectError> {
         self.walk(entries, SourceCommand::Refresh)?;
         Ok(self.stats)
     }
@@ -106,12 +103,7 @@ impl PreCacher {
         Ok(())
     }
 
-    fn process_leaf(
-        &mut self,
-        name: &str,
-        source: &str,
-        command: SourceCommand,
-    ) -> Result<(), ArchetectError> {
+    fn process_leaf(&mut self, name: &str, source: &str, command: SourceCommand) -> Result<(), ArchetectError> {
         if !self.visited.insert(source.to_string()) {
             debug!("Already visited '{}' ({})", name, source);
             self.stats.skipped += 1;
@@ -140,9 +132,7 @@ impl PreCacher {
         // A pull/refresh may have moved the ref to a new tree — re-resolve so the manifest walk
         // below descends into what was just fetched, not the tree from before it.
         let resolved = match command {
-            SourceCommand::Pull | SourceCommand::Refresh => {
-                self.archetect.new_source(source).unwrap_or(resolved)
-            }
+            SourceCommand::Pull | SourceCommand::Refresh => self.archetect.new_source(source).unwrap_or(resolved),
             _ => resolved,
         };
 
@@ -192,8 +182,8 @@ mod tests {
     use indoc::indoc;
     use tempfile::TempDir;
 
-    use crate::Archetect;
     use crate::system::RootedSystemLayout;
+    use crate::Archetect;
 
     use super::*;
 
@@ -205,10 +195,7 @@ mod tests {
     fn build_archetect() -> (TempDir, Archetect) {
         let temp = TempDir::new().unwrap();
         let layout = RootedSystemLayout::new(temp.path().to_str().unwrap()).unwrap();
-        let archetect = Archetect::builder()
-            .with_layout(layout)
-            .build()
-            .unwrap();
+        let archetect = Archetect::builder().with_layout(layout).build().unwrap();
         (temp, archetect)
     }
 
@@ -418,7 +405,10 @@ mod tests {
         let workspace = TempDir::new().unwrap();
         let workspace_path = Utf8PathBuf::from(workspace.path().to_str().unwrap());
         let child_dir = workspace_path.join("child");
-        write_manifest(&child_dir, "description: \"Child\"\nrequires:\n  archetect: \"3.0.0\"\n");
+        write_manifest(
+            &child_dir,
+            "description: \"Child\"\nrequires:\n  archetect: \"3.0.0\"\n",
+        );
         let catalog_dir = workspace_path.join("catalog");
         write_manifest(
             &catalog_dir,
@@ -427,12 +417,19 @@ mod tests {
             ),
         );
 
-        let pulled = PreCacher::new(archetect.clone()).pull_source(catalog_dir.as_str()).unwrap();
+        let pulled = PreCacher::new(archetect.clone())
+            .pull_source(catalog_dir.as_str())
+            .unwrap();
         assert_eq!(pulled.pulled, 2, "the catalog itself and its one entry");
-        assert_eq!(pulled.manifests_walked, 2, "the catalog's manifest is read from what was pulled");
+        assert_eq!(
+            pulled.manifests_walked, 2,
+            "the catalog's manifest is read from what was pulled"
+        );
         assert_eq!(pulled.failed, 0);
 
-        let invalidated = PreCacher::new(archetect).invalidate_source(catalog_dir.as_str()).unwrap();
+        let invalidated = PreCacher::new(archetect)
+            .invalidate_source(catalog_dir.as_str())
+            .unwrap();
         assert_eq!(invalidated.pulled, 2, "the catalog itself and its one entry");
         assert_eq!(invalidated.failed, 0);
     }

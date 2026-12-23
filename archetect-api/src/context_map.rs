@@ -125,14 +125,9 @@ impl From<serde_json::Value> for ContextValue {
                 }
             }
             serde_json::Value::String(s) => ContextValue::String(s),
-            serde_json::Value::Array(arr) => {
-                ContextValue::Array(arr.into_iter().map(ContextValue::from).collect())
-            }
+            serde_json::Value::Array(arr) => ContextValue::Array(arr.into_iter().map(ContextValue::from).collect()),
             serde_json::Value::Object(obj) => {
-                let map: ContextMap = obj
-                    .into_iter()
-                    .map(|(k, v)| (k, ContextValue::from(v)))
-                    .collect();
+                let map: ContextMap = obj.into_iter().map(|(k, v)| (k, ContextValue::from(v))).collect();
                 ContextValue::Map(map)
             }
         }
@@ -146,20 +141,16 @@ impl From<ContextValue> for serde_json::Value {
             ContextValue::Nil => serde_json::Value::Null,
             ContextValue::Boolean(b) => serde_json::Value::Bool(b),
             ContextValue::Integer(i) => serde_json::Value::Number(i.into()),
-            ContextValue::Float(f) => {
-                serde_json::Number::from_f64(f)
-                    .map(serde_json::Value::Number)
-                    .unwrap_or(serde_json::Value::Null)
-            }
+            ContextValue::Float(f) => serde_json::Number::from_f64(f)
+                .map(serde_json::Value::Number)
+                .unwrap_or(serde_json::Value::Null),
             ContextValue::String(s) => serde_json::Value::String(s),
             ContextValue::Array(arr) => {
                 serde_json::Value::Array(arr.into_iter().map(serde_json::Value::from).collect())
             }
             ContextValue::Map(map) => {
-                let obj: serde_json::Map<String, serde_json::Value> = map
-                    .into_iter()
-                    .map(|(k, v)| (k, serde_json::Value::from(v)))
-                    .collect();
+                let obj: serde_json::Map<String, serde_json::Value> =
+                    map.into_iter().map(|(k, v)| (k, serde_json::Value::from(v))).collect();
                 serde_json::Value::Object(obj)
             }
         }
@@ -211,10 +202,10 @@ mod tests {
         map.insert("name".to_string(), "Jimmie".into());
         map.insert("age".to_string(), 42i64.into());
         map.insert("active".to_string(), true.into());
-        map.insert("tags".to_string(), ContextValue::Array(vec![
-            "rust".into(),
-            "lua".into(),
-        ]));
+        map.insert(
+            "tags".to_string(),
+            ContextValue::Array(vec!["rust".into(), "lua".into()]),
+        );
 
         let json = serde_json::to_string(&map).unwrap();
         let roundtripped: ContextMap = serde_json::from_str(&json).unwrap();

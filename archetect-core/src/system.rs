@@ -72,9 +72,7 @@ impl XdgSystemLayout {
 fn unix_xdg_paths() -> Result<(Utf8PathBuf, Utf8PathBuf, Utf8PathBuf), SystemError> {
     use etcetera::base_strategy::{BaseStrategy, Xdg};
 
-    let xdg = Xdg::new().map_err(|e| {
-        SystemError::HomeDirectoryNotFound(format!("XDG layout init failed: {}", e))
-    })?;
+    let xdg = Xdg::new().map_err(|e| SystemError::HomeDirectoryNotFound(format!("XDG layout init failed: {}", e)))?;
 
     let config_dir = to_utf8(xdg.config_dir().join(APP_NAME))?;
     let cache_dir = to_utf8(xdg.cache_dir().join(APP_NAME))?;
@@ -87,9 +85,8 @@ fn unix_xdg_paths() -> Result<(Utf8PathBuf, Utf8PathBuf, Utf8PathBuf), SystemErr
 fn windows_paths() -> Result<(Utf8PathBuf, Utf8PathBuf, Utf8PathBuf), SystemError> {
     use etcetera::base_strategy::{BaseStrategy, Windows};
 
-    let win = Windows::new().map_err(|e| {
-        SystemError::HomeDirectoryNotFound(format!("Windows layout init failed: {}", e))
-    })?;
+    let win =
+        Windows::new().map_err(|e| SystemError::HomeDirectoryNotFound(format!("Windows layout init failed: {}", e)))?;
 
     // Native Windows convention: AppData/archetect/{config,cache,data}
     let config_dir = to_utf8(win.config_dir().join(APP_NAME).join("config"))?;
@@ -100,9 +97,8 @@ fn windows_paths() -> Result<(Utf8PathBuf, Utf8PathBuf, Utf8PathBuf), SystemErro
 }
 
 fn to_utf8(path: std::path::PathBuf) -> Result<Utf8PathBuf, SystemError> {
-    Utf8PathBuf::from_path_buf(path).map_err(|p| {
-        SystemError::HomeDirectoryNotFound(format!("Non-UTF-8 path: {}", p.display()))
-    })
+    Utf8PathBuf::from_path_buf(path)
+        .map_err(|p| SystemError::HomeDirectoryNotFound(format!("Non-UTF-8 path: {}", p.display())))
 }
 
 impl SystemLayout for XdgSystemLayout {

@@ -31,8 +31,11 @@ fn test_headless_without_defaults() -> Result<(), ArchetectError> {
 
     // In headless mode without defaults, the Lua script errors
     let error = harness.expect_log_error();
-    assert!(error.contains("Headless") || error.contains("headless") || error.contains("no answer"),
-        "Expected headless error message: {}", error);
+    assert!(
+        error.contains("Headless") || error.contains("headless") || error.contains("no answer"),
+        "Expected headless error message: {}",
+        error
+    );
 
     assert!(!harness.render_succeeded());
     Ok(())

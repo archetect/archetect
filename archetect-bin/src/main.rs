@@ -1,10 +1,6 @@
 use std::collections::HashSet;
 
-use camino::Utf8PathBuf;
-use clap::ArgMatches;
-use archetect_api::{ContextMap, ScriptMessage, ScriptIoHandle};
-use archetect_core::{self};
-use archetect_core::Archetect;
+use archetect_api::{ContextMap, ScriptIoHandle, ScriptMessage};
 use archetect_core::archetype::archetype::Archetype;
 use archetect_core::archetype::render_context::RenderContext;
 use archetect_core::configuration::Configuration;
@@ -12,7 +8,11 @@ use archetect_core::errors::{ArchetectError, ArchetypeError, CatalogError, Sourc
 use archetect_core::flags::overlay_flag_tokens;
 use archetect_core::source::SourceContents;
 use archetect_core::system::{SystemLayout, XdgSystemLayout};
+use archetect_core::Archetect;
+use archetect_core::{self};
 use archetect_terminal_io::TerminalScriptIoHandle;
+use camino::Utf8PathBuf;
+use clap::ArgMatches;
 use ArchetypeError::{PromptAborted, ScriptAbortError};
 
 use crate::answers::{insert_dotted, parse_answer_pair, parse_answer_value};
@@ -47,8 +47,7 @@ fn resolve_destination(args: &ArgMatches) -> String {
 }
 
 fn main() {
-    let matches = cli::command()
-        .get_matches();
+    let matches = cli::command().get_matches();
     cli::configure(&matches);
 
     let driver = TerminalScriptIoHandle::default();
@@ -82,7 +81,11 @@ fn main() {
     }
 }
 
-fn execute<D: ScriptIoHandle, L: SystemLayout>(matches: ArgMatches, driver: D, layout: L) -> Result<(), ArchetectError> {
+fn execute<D: ScriptIoHandle, L: SystemLayout>(
+    matches: ArgMatches,
+    driver: D,
+    layout: L,
+) -> Result<(), ArchetectError> {
     // The `global` subcommand bypasses project config detection so users can
     // access the global catalog from inside a project that has its own .archetect.yaml.
     let is_global_subcommand = matches!(matches.subcommand(), Some(("global", _)));
@@ -146,15 +149,13 @@ fn execute<D: ScriptIoHandle, L: SystemLayout>(matches: ArgMatches, driver: D, l
         Some(("config", args)) => subcommands::handle_config_subcommand(args, &archetect)?,
         Some(("cache", args)) => subcommands::handle_cache_subcommand(args, &archetect)?,
         Some(("check", args)) => subcommands::handle_check_subcommand(args, &archetect)?,
-        Some(("ide", args)) => {
-            match args.subcommand() {
-                Some(("setup", setup_args)) => {
-                    let manage = subcommands::Manage::parse(setup_args.get_one::<String>("manage").map(String::as_str))?;
-                    subcommands::handle_ide_subcommand(archetect.layout().as_ref(), manage)?
-                }
-                _ => {}
+        Some(("ide", args)) => match args.subcommand() {
+            Some(("setup", setup_args)) => {
+                let manage = subcommands::Manage::parse(setup_args.get_one::<String>("manage").map(String::as_str))?;
+                subcommands::handle_ide_subcommand(archetect.layout().as_ref(), manage)?
             }
-        }
+            _ => {}
+        },
         Some(("system", args)) => {
             match args.subcommand() {
                 Some(("layout", _)) => {
@@ -201,8 +202,7 @@ fn execute<D: ScriptIoHandle, L: SystemLayout>(matches: ArgMatches, driver: D, l
             // server (Initialize.catalog_path). An unset action (clap's
             // "default" fill-in) sends the empty path — the server's own
             // action or unambiguous default decides.
-            let action_was_default =
-                args.value_source("action") == Some(clap::parser::ValueSource::DefaultValue);
+            let action_was_default = args.value_source("action") == Some(clap::parser::ValueSource::DefaultValue);
             let catalog_path = if action_was_default {
                 String::new()
             } else {
@@ -212,7 +212,7 @@ fn execute<D: ScriptIoHandle, L: SystemLayout>(matches: ArgMatches, driver: D, l
         }
         Some((_, _args)) => {
             execute_catalog_dispatch(&matches, archetect, answers)?;
-        },
+        }
         None => {
             execute_catalog_dispatch(&matches, archetect, answers)?;
         }
@@ -224,24 +224,15 @@ fn execute<D: ScriptIoHandle, L: SystemLayout>(matches: ArgMatches, driver: D, l
 /// Dispatch for `archetect global [path]`. The configuration was loaded without
 /// project detection (see `execute()`), so we just dispatch on the catalog directly.
 /// The `path` argument is positional on the `global` subcommand.
-fn execute_global_dispatch(
-    args: &ArgMatches,
-    archetect: Archetect,
-    answers: ContextMap,
-) -> Result<(), ArchetectError> {
-    let catalog = archetect.configuration().catalog().ok_or_else(|| {
-        ArchetectError::ConfigError(
-            "No catalog defined in global configuration".to_string(),
-        )
-    })?;
+fn execute_global_dispatch(args: &ArgMatches, archetect: Archetect, answers: ContextMap) -> Result<(), ArchetectError> {
+    let catalog = archetect
+        .configuration()
+        .catalog()
+        .ok_or_else(|| ArchetectError::ConfigError("No catalog defined in global configuration".to_string()))?;
 
     let destination = shellexpand::full(&resolve_destination(args))?.to_string();
     let destination = Utf8PathBuf::from(destination);
-    let render_context = configure_render_context(
-        RenderContext::new(destination, answers),
-        &archetect,
-        args,
-    )?;
+    let render_context = configure_render_context(RenderContext::new(destination, answers), &archetect, args)?;
 
     let path_str = args.get_one::<String>("path").map(String::as_str).unwrap_or("");
     let path = if path_str.is_empty() { None } else { Some(path_str) };
@@ -262,10 +253,7 @@ fn execute_catalog_dispatch(
 ) -> Result<(), ArchetectError> {
     use clap::parser::ValueSource;
 
-    let action_name = matches
-        .get_one::<String>("action")
-        .cloned()
-        .unwrap_or_default();
+    let action_name = matches.get_one::<String>("action").cloned().unwrap_or_default();
     let action_was_default = matches.value_source("action") == Some(ValueSource::DefaultValue);
 
     let catalog = archetect.configuration().catalog().ok_or_else(|| {
@@ -278,11 +266,7 @@ fn execute_catalog_dispatch(
 
     let destination = shellexpand::full(&resolve_destination(matches))?.to_string();
     let destination = Utf8PathBuf::from(destination);
-    let render_context = configure_render_context(
-        RenderContext::new(destination, answers),
-        &archetect,
-        matches,
-    )?;
+    let render_context = configure_render_context(RenderContext::new(destination, answers), &archetect, matches)?;
 
     // If the user didn't pass an explicit action and "default" isn't a catalog
     // entry, present the catalog as a menu instead of erroring.
@@ -328,7 +312,9 @@ fn load_explicit_answers(matches: &ArgMatches, answers: &mut ContextMap) -> Resu
 pub fn render(matches: &ArgMatches, archetect: Archetect, answers: ContextMap) -> Result<(), ArchetectError> {
     use clap::parser::ValueSource;
 
-    let source = matches.get_one::<String>("source").expect("`source` is a required clap argument");
+    let source = matches
+        .get_one::<String>("source")
+        .expect("`source` is a required clap argument");
     let source = archetect.new_source(source)?;
     let destination = shellexpand::full(&resolve_destination(matches))?.to_string();
     let destination = Utf8PathBuf::from(destination);
@@ -350,9 +336,7 @@ pub fn render(matches: &ArgMatches, archetect: Archetect, answers: ContextMap) -
             archetype.check_requirements()?;
             Ok(archetype.render_with_action(render_context, action).map(|_| ())?)
         }
-        SourceContents::Unknown => {
-            Err(SourceError::UnknownSourceContent.into())
-        }
+        SourceContents::Unknown => Err(SourceError::UnknownSourceContent.into()),
     }
 }
 

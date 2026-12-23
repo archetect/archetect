@@ -50,9 +50,7 @@ where
             ScriptMessage::PromptForBool(info) => handle_prompt_bool(info, &responder),
             ScriptMessage::PromptForList(info) => handle_list_prompt(info, &responder),
             ScriptMessage::PromptForSelect(info) => handle_select_prompt(info, &responder),
-            ScriptMessage::PromptForMultiSelect(info) => {
-                handle_multiselect_prompt(info, &responder)
-            }
+            ScriptMessage::PromptForMultiSelect(info) => handle_multiselect_prompt(info, &responder),
             ScriptMessage::PromptForEditor(info) => handle_editor_prompt(info, &responder),
             // Containers carry the author's grouping intent; the terminal
             // renders it as a heading. No reply is expected either way.

@@ -1,5 +1,5 @@
-use crate::Archetect;
 use crate::errors::ArchetectError;
+use crate::Archetect;
 
 mod check_common;
 #[cfg(target_os = "windows")]

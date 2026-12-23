@@ -66,9 +66,7 @@ impl IndexEntry {
         if self.path == remote.local_prefix {
             return Some(String::new());
         }
-        let stripped = self
-            .path
-            .strip_prefix(&format!("{}/", remote.local_prefix))?;
+        let stripped = self.path.strip_prefix(&format!("{}/", remote.local_prefix))?;
         Some(stripped.to_string())
     }
 }
@@ -161,10 +159,7 @@ impl CatalogIndex {
 
     /// Collect all source URLs for pre-caching.
     pub fn all_sources(&self) -> Vec<&str> {
-        self.all_leaves()
-            .iter()
-            .filter_map(|e| e.source.as_deref())
-            .collect()
+        self.all_leaves().iter().filter_map(|e| e.source.as_deref()).collect()
     }
 }
 

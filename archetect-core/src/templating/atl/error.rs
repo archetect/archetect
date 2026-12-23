@@ -2,21 +2,41 @@ use std::fmt;
 
 #[derive(Debug, Clone)]
 pub enum TemplateCompileError {
-    UnterminatedExpression { line: usize },
-    UnterminatedLogic { line: usize },
-    UnterminatedComment { line: usize },
-    EmptyExpression { line: usize },
-    InvalidFilter { line: usize, detail: String },
+    UnterminatedExpression {
+        line: usize,
+    },
+    UnterminatedLogic {
+        line: usize,
+    },
+    UnterminatedComment {
+        line: usize,
+    },
+    EmptyExpression {
+        line: usize,
+    },
+    InvalidFilter {
+        line: usize,
+        detail: String,
+    },
     /// The generated Lua source failed to parse. This typically means a `{% ... %}`
     /// logic block contained malformed Lua. The `template` field is the
     /// human-readable name of the template (file path or `<inline>`); the
     /// `detail` is the underlying mlua parser message.
-    InvalidLuaSyntax { template: String, detail: String },
+    InvalidLuaSyntax {
+        template: String,
+        detail: String,
+    },
     /// `{% include "..." %}` was malformed (missing path, unbalanced quotes, etc.).
-    InvalidInclude { line: usize, detail: String },
+    InvalidInclude {
+        line: usize,
+        detail: String,
+    },
     /// An `{% include %}` referenced a path that does not resolve to a file
     /// inside the configured includes directory.
-    IncludeNotFound { path: String, line: usize },
+    IncludeNotFound {
+        path: String,
+        line: usize,
+    },
     /// An `{% include %}` resolved successfully but the file could not be read.
     IncludeReadError {
         path: String,
@@ -25,7 +45,10 @@ pub enum TemplateCompileError {
     },
     /// Including this path would form a cycle. The stack lists the active
     /// chain of includes, outermost first.
-    IncludeCycle { path: String, stack: Vec<String> },
+    IncludeCycle {
+        path: String,
+        stack: Vec<String>,
+    },
     /// An error that originated inside a nested include. Wraps the
     /// underlying error with the include path so the user can tell which
     /// partial template the failure came from. Phase 8.4.
@@ -46,7 +69,9 @@ pub enum TemplateCompileError {
         source: Box<TemplateCompileError>,
     },
     /// `{% raw %}` was opened but no matching `{% endraw %}` was found.
-    UnterminatedRaw { line: usize },
+    UnterminatedRaw {
+        line: usize,
+    },
 }
 
 impl fmt::Display for TemplateCompileError {
@@ -71,11 +96,7 @@ impl fmt::Display for TemplateCompileError {
                 if template.is_empty() {
                     write!(f, "Invalid Lua syntax in compiled template: {}", detail)
                 } else {
-                    write!(
-                        f,
-                        "Invalid Lua syntax in compiled template `{}`: {}",
-                        template, detail
-                    )
+                    write!(f, "Invalid Lua syntax in compiled template `{}`: {}", template, detail)
                 }
             }
             Self::InvalidInclude { line, detail } => {
@@ -84,16 +105,8 @@ impl fmt::Display for TemplateCompileError {
             Self::IncludeNotFound { path, line } => {
                 write!(f, "Include `{}` not found (line {})", path, line)
             }
-            Self::IncludeReadError {
-                path,
-                line,
-                detail,
-            } => {
-                write!(
-                    f,
-                    "Failed to read include `{}` at line {}: {}",
-                    path, line, detail
-                )
+            Self::IncludeReadError { path, line, detail } => {
+                write!(f, "Failed to read include `{}` at line {}: {}", path, line, detail)
             }
             Self::IncludeCycle { path, stack } => {
                 write!(
@@ -127,8 +140,9 @@ impl TemplateCompileError {
         let mut cur = self;
         loop {
             match cur {
-                TemplateCompileError::IncludeChain { source, .. }
-                | TemplateCompileError::InTemplate { source, .. } => cur = source,
+                TemplateCompileError::IncludeChain { source, .. } | TemplateCompileError::InTemplate { source, .. } => {
+                    cur = source
+                }
                 _ => return cur,
             }
         }

@@ -533,8 +533,7 @@ fn render_args(global: bool) -> Vec<Arg> {
             .short('A')
             .action(ArgAction::Append)
             .value_name("path")
-            .global(global)
-        ,
+            .global(global),
     );
 
     args.push(

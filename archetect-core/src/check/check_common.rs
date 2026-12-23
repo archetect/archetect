@@ -2,11 +2,11 @@ use std::env;
 use std::fs;
 use std::process::Command;
 
-use crate::Archetect;
 use crate::configuration::ShellExecPolicy;
 use crate::errors::ArchetectError;
+use crate::Archetect;
 
-use super::{error, hint, header, info, pass, warn};
+use super::{error, header, hint, info, pass, warn};
 
 pub fn perform_checks(archetect: &Archetect) -> Result<(), ArchetectError> {
     check_git_installed()?;
@@ -178,20 +178,14 @@ mod tests {
     #[test]
     fn test_check_cache_dir_with_temp_layout() {
         let layout = RootedSystemLayout::temp().unwrap();
-        let archetect = Archetect::builder()
-            .with_layout(layout)
-            .build()
-            .unwrap();
+        let archetect = Archetect::builder().with_layout(layout).build().unwrap();
         check_cache_dir(&archetect).expect("check should not error");
     }
 
     #[test]
     fn test_check_shell_exec_policy() {
         let layout = RootedSystemLayout::temp().unwrap();
-        let archetect = Archetect::builder()
-            .with_layout(layout)
-            .build()
-            .unwrap();
+        let archetect = Archetect::builder().with_layout(layout).build().unwrap();
         // Just verify it doesn't panic
         check_shell_exec_policy(&archetect);
     }
@@ -199,10 +193,7 @@ mod tests {
     #[test]
     fn test_check_lua_annotations() {
         let layout = RootedSystemLayout::temp().unwrap();
-        let archetect = Archetect::builder()
-            .with_layout(layout)
-            .build()
-            .unwrap();
+        let archetect = Archetect::builder().with_layout(layout).build().unwrap();
         check_lua_annotations(&archetect);
     }
 

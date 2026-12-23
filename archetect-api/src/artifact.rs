@@ -29,18 +29,23 @@ pub struct Artifact {
 
 impl Artifact {
     pub fn archive<P: Into<String>>(path: P) -> Self {
-        Artifact { kind: ArtifactKind::Archive, path: Some(path.into()), uri: None }
+        Artifact {
+            kind: ArtifactKind::Archive,
+            path: Some(path.into()),
+            uri: None,
+        }
     }
 
     pub fn repository<U: Into<String>>(uri: U) -> Self {
-        Artifact { kind: ArtifactKind::Repository, path: None, uri: Some(uri.into()) }
+        Artifact {
+            kind: ArtifactKind::Repository,
+            path: None,
+            uri: Some(uri.into()),
+        }
     }
 
     /// How this artifact reads in a one-line report.
     pub fn locator(&self) -> &str {
-        self.path
-            .as_deref()
-            .or(self.uri.as_deref())
-            .unwrap_or("<unknown>")
+        self.path.as_deref().or(self.uri.as_deref()).unwrap_or("<unknown>")
     }
 }

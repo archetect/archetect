@@ -82,14 +82,18 @@ pub async fn drain_until_prompt_or_complete(
                     Ok(()) => ClientMessage::Ack,
                     Err(e) => ClientMessage::Error(format!("Failed to write {}: {}", info.destination, e)),
                 };
-                client_tx.send(response).await
+                client_tx
+                    .send(response)
+                    .await
                     .map_err(|_| "Render thread died while sending Ack".to_string())?;
             }
             Some(ScriptMessage::WriteDirectory(info)) => {
                 // Create the directory
                 let _ = fs::create_dir_all(&info.path);
                 files_written.push(info.path.clone());
-                client_tx.send(ClientMessage::Ack).await
+                client_tx
+                    .send(ClientMessage::Ack)
+                    .await
                     .map_err(|_| "Render thread died while sending Ack".to_string())?;
             }
             // Artifacts need no special handling here: an archive is emitted as
@@ -98,14 +102,20 @@ pub async fn drain_until_prompt_or_complete(
                 return Ok(DrainResult {
                     logs,
                     files_written,
-                    outcome: DrainOutcome::Complete { success: true, message: None },
+                    outcome: DrainOutcome::Complete {
+                        success: true,
+                        message: None,
+                    },
                 });
             }
             Some(ScriptMessage::CompleteError(msg)) => {
                 return Ok(DrainResult {
                     logs,
                     files_written,
-                    outcome: DrainOutcome::Complete { success: false, message: Some(msg) },
+                    outcome: DrainOutcome::Complete {
+                        success: false,
+                        message: Some(msg),
+                    },
                 });
             }
             // Containers: no reply expected, but the agent gets to know which
@@ -157,34 +167,25 @@ fn parse_string_as_list(s: &str) -> Vec<String> {
 }
 
 /// Convert a JSON value to the appropriate ClientMessage based on the prompt type.
-pub fn json_to_client_message(
-    value: &serde_json::Value,
-    prompt_type: &PromptType,
-) -> Result<ClientMessage, String> {
+pub fn json_to_client_message(value: &serde_json::Value, prompt_type: &PromptType) -> Result<ClientMessage, String> {
     match prompt_type {
-        PromptType::Text | PromptType::Editor | PromptType::Select => {
-            match value {
-                serde_json::Value::String(s) => Ok(ClientMessage::String(s.clone())),
-                serde_json::Value::Null => Ok(ClientMessage::None),
-                other => Err(format!("Expected a string value, got {}", other)),
-            }
-        }
-        PromptType::Int => {
-            match value {
-                serde_json::Value::Number(n) => {
-                    n.as_i64()
-                        .map(ClientMessage::Integer)
-                        .ok_or_else(|| format!("Expected an integer, got {}", n))
-                }
-                serde_json::Value::String(s) => {
-                    s.parse::<i64>()
-                        .map(ClientMessage::Integer)
-                        .map_err(|_| format!("Expected an integer, got '{}'", s))
-                }
-                serde_json::Value::Null => Ok(ClientMessage::None),
-                other => Err(format!("Expected an integer value, got {}", other)),
-            }
-        }
+        PromptType::Text | PromptType::Editor | PromptType::Select => match value {
+            serde_json::Value::String(s) => Ok(ClientMessage::String(s.clone())),
+            serde_json::Value::Null => Ok(ClientMessage::None),
+            other => Err(format!("Expected a string value, got {}", other)),
+        },
+        PromptType::Int => match value {
+            serde_json::Value::Number(n) => n
+                .as_i64()
+                .map(ClientMessage::Integer)
+                .ok_or_else(|| format!("Expected an integer, got {}", n)),
+            serde_json::Value::String(s) => s
+                .parse::<i64>()
+                .map(ClientMessage::Integer)
+                .map_err(|_| format!("Expected an integer, got '{}'", s)),
+            serde_json::Value::Null => Ok(ClientMessage::None),
+            other => Err(format!("Expected an integer value, got {}", other)),
+        },
         PromptType::Bool => {
             match value {
                 serde_json::Value::Bool(b) => Ok(ClientMessage::Boolean(*b)),
@@ -203,11 +204,14 @@ pub fn json_to_client_message(
         PromptType::MultiSelect | PromptType::List => {
             match value {
                 serde_json::Value::Array(arr) => {
-                    let strings: Result<Vec<String>, _> = arr.iter().map(|v| {
-                        v.as_str()
-                            .map(String::from)
-                            .ok_or_else(|| format!("Array items must be strings, got {}", v))
-                    }).collect();
+                    let strings: Result<Vec<String>, _> = arr
+                        .iter()
+                        .map(|v| {
+                            v.as_str()
+                                .map(String::from)
+                                .ok_or_else(|| format!("Array items must be strings, got {}", v))
+                        })
+                        .collect();
                     strings.map(ClientMessage::Array)
                 }
                 // Stringifying clients again: accept a JSON-encoded array
@@ -270,10 +274,6 @@ mod tests {
 
     #[test]
     fn bool_rejects_non_boolean_string() {
-        assert!(json_to_client_message(
-            &serde_json::Value::String("maybe".to_string()),
-            &PromptType::Bool
-        )
-        .is_err());
+        assert!(json_to_client_message(&serde_json::Value::String("maybe".to_string()), &PromptType::Bool).is_err());
     }
 }

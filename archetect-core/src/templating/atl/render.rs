@@ -11,8 +11,8 @@ use crate::archetype::archetype::OverwritePolicy;
 use crate::errors::RenderError;
 use crate::Archetect;
 
-pub use super::include_resolver::IncludeTrust;
 use super::error::TemplateCompileError;
+pub use super::include_resolver::IncludeTrust;
 use super::{CompileOptions, IncludeResolver, TemplateCompiler};
 
 /// Unwrap an `InTemplate` wrapper if present. Used at the render layer
@@ -62,10 +62,7 @@ impl TemplateCache {
     /// Searched in order — first match wins. Each directory is tagged with
     /// a trust level: user-provided dirs get sandbox checks, system-provided
     /// staging dirs trust their (archetect-built) symlinks.
-    pub fn with_includes_dirs(
-        mut self,
-        includes_dirs: Vec<(Utf8PathBuf, IncludeTrust)>,
-    ) -> Self {
+    pub fn with_includes_dirs(mut self, includes_dirs: Vec<(Utf8PathBuf, IncludeTrust)>) -> Self {
         self.includes_dirs = includes_dirs;
         self
     }
@@ -115,11 +112,9 @@ impl TemplateCache {
             None => path.to_string(),
         };
         if !self.cache.contains_key(&key) {
-            let template_text = fs::read_to_string(path).map_err(|err| {
-                RenderError::FileRenderIOError {
-                    path: path.to_owned(),
-                    source: err,
-                }
+            let template_text = fs::read_to_string(path).map_err(|err| RenderError::FileRenderIOError {
+                path: path.to_owned(),
+                source: err,
             })?;
             let mut resolver = if let Some(dir) = extra_dir {
                 let mut dirs = vec![(dir.to_owned(), IncludeTrust::System)];
@@ -128,13 +123,8 @@ impl TemplateCache {
             } else {
                 self.make_resolver()
             };
-            let compiled = TemplateCompiler::compile_with(
-                &template_text,
-                path.as_str(),
-                &mut resolver,
-                self.options,
-            )
-            .map_err(|err| RenderError::LuaTemplateCompileError {
+            let compiled = TemplateCompiler::compile_with(&template_text, path.as_str(), &mut resolver, self.options)
+                .map_err(|err| RenderError::LuaTemplateCompileError {
                 path: path.to_owned(),
                 // Strip the InTemplate wrapper since `path` already
                 // identifies the template at this layer; including the
@@ -162,12 +152,13 @@ pub fn lua_render_contents(
 ) -> Result<String, RenderError> {
     let lua_source = cache.get_or_compile_with_extra_dir(path, extra_include_dir)?;
 
-    let func: Function = lua.load(lua_source).eval().map_err(|err| {
-        RenderError::LuaTemplateRuntimeError {
+    let func: Function = lua
+        .load(lua_source)
+        .eval()
+        .map_err(|err| RenderError::LuaTemplateRuntimeError {
             path: path.to_owned(),
             message: format!("Failed to load compiled template: {}", err),
-        }
-    })?;
+        })?;
 
     let result: String = func
         .call::<String>((ctx_table.clone(), filters_table.clone()))
@@ -191,18 +182,19 @@ pub fn lua_render_path(
         return Ok(filename.to_string());
     }
 
-    let compiled = TemplateCompiler::compile(filename, "<path>")
-        .map_err(|err| RenderError::LuaTemplateCompileError {
+    let compiled =
+        TemplateCompiler::compile(filename, "<path>").map_err(|err| RenderError::LuaTemplateCompileError {
             path: Utf8PathBuf::from(filename),
             message: strip_in_template(err).to_string(),
         })?;
 
-    let func: Function = lua.load(&compiled.source).eval().map_err(|err| {
-        RenderError::LuaTemplateRuntimeError {
+    let func: Function = lua
+        .load(&compiled.source)
+        .eval()
+        .map_err(|err| RenderError::LuaTemplateRuntimeError {
             path: Utf8PathBuf::from(filename),
             message: format!("Failed to load path template: {}", err),
-        }
-    })?;
+        })?;
 
     let result: String = func
         .call::<String>((ctx_table.clone(), filters_table.clone()))
@@ -235,8 +227,8 @@ pub fn lua_render_directory(
             path: source.clone(),
             source: err,
         })?;
-        let path = Utf8PathBuf::from_path_buf(entry.path())
-            .map_err(|bad| RenderError::InvalidUtf8Path { path: bad })?;
+        let path =
+            Utf8PathBuf::from_path_buf(entry.path()).map_err(|bad| RenderError::InvalidUtf8Path { path: bad })?;
 
         if path.is_dir() {
             let dest = lua_render_destination(lua, ctx_table, filters_table, &destination, &path)?;
@@ -257,10 +249,7 @@ pub fn lua_render_directory(
                 source: err,
             })?;
 
-            let is_binary = matches!(
-                content_inspector::inspect(contents.as_slice()),
-                ContentType::BINARY
-            );
+            let is_binary = matches!(content_inspector::inspect(contents.as_slice()), ContentType::BINARY);
 
             let dest = lua_render_destination(lua, ctx_table, filters_table, &destination, &path)?;
 
@@ -294,10 +283,7 @@ fn send_write_directory(archetect: &Archetect, path: &Utf8Path) -> Result<(), Re
     if archetect.is_dry_run() {
         // Display goes to stderr via the IO driver — visible alongside other
         // diagnostic output regardless of how stdout is being consumed.
-        let _ = archetect.request(ScriptMessage::Display(format!(
-            "[dry-run] mkdir   {}",
-            path
-        )));
+        let _ = archetect.request(ScriptMessage::Display(format!("[dry-run] mkdir   {}", path)));
         return Ok(());
     }
     archetect.request(ScriptMessage::WriteDirectory(WriteDirectoryInfo {
@@ -386,10 +372,7 @@ pub fn lua_render_file(
         source: err,
     })?;
 
-    let is_binary = matches!(
-        content_inspector::inspect(contents.as_slice()),
-        ContentType::BINARY
-    );
+    let is_binary = matches!(content_inspector::inspect(contents.as_slice()), ContentType::BINARY);
 
     if is_binary {
         send_write_file(archetect, destination, contents, overwrite_policy)?;

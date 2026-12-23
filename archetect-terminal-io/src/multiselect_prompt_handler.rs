@@ -33,8 +33,8 @@ pub fn handle_multiselect_prompt(prompt_info: MultiSelectPromptInfo, responses: 
 
     // Required: Esc reprompts, Ctrl+C aborts. Optional: Esc skips, Ctrl+C aborts.
     loop {
-        let mut prompt = MultiSelect::new(prompt_info.message(), display_options.clone())
-            .with_render_config(get_render_config());
+        let mut prompt =
+            MultiSelect::new(prompt_info.message(), display_options.clone()).with_render_config(get_render_config());
         prompt.help_message = help_str.as_deref();
         if let Some(p) = page_size {
             prompt.page_size = p;

@@ -4,9 +4,7 @@ use crate::test_utils::TestHarnessBuilder;
 
 #[test]
 fn test_lua_switches_enabled() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch("feature_a")
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch("feature_a").build()?;
 
     // feature_a is enabled, feature_b is not
     assert_eq!(harness.expect_log_info(), "feature_a_enabled");

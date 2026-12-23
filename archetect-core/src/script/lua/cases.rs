@@ -94,9 +94,7 @@ impl UserData for CaseStyle {
     fn add_methods<M: mlua::UserDataMethods<Self>>(methods: &mut M) {
         // Use add_method so both Case.Snake:apply("val") and Case.Snake.apply("val") patterns
         // are documented, but only : syntax actually works in Lua. We use : consistently.
-        methods.add_method("apply", |_, this, input: String| {
-            Ok(this.transform_key(&input))
-        });
+        methods.add_method("apply", |_, this, input: String| Ok(this.transform_key(&input)));
     }
 }
 
@@ -115,9 +113,7 @@ impl UserData for CaseSpecEntry {}
 /// Resolve a CaseStyle from a Case.* userdata value.
 fn resolve_case_style(value: &Value) -> Result<CaseStyle, mlua::Error> {
     match value {
-        Value::UserData(ud) => {
-            ud.borrow::<CaseStyle>().map(|s| s.clone())
-        }
+        Value::UserData(ud) => ud.borrow::<CaseStyle>().map(|s| s.clone()),
         other => Err(mlua::Error::RuntimeError(format!(
             "Expected a Case style (e.g., Case.Snake, Case.Title), got {:?}",
             other
@@ -154,10 +150,7 @@ pub fn register_cases(lua: &Lua) -> LuaResult<()> {
         lua.create_function(|_, ()| Ok(CaseSpecList(programming_cases())))?,
     )?;
 
-    cases_table.set(
-        "all",
-        lua.create_function(|_, ()| Ok(CaseSpecList(all_cases())))?,
-    )?;
+    cases_table.set("all", lua.create_function(|_, ()| Ok(CaseSpecList(all_cases())))?)?;
 
     // Cases.set(Case.Snake, Case.Pascal, ...) or Cases.set("snake", "pascal", ...)
     cases_table.set(
@@ -184,9 +177,7 @@ pub fn register_cases(lua: &Lua) -> LuaResult<()> {
     // Cases.input("key") — preserve untransformed input under an explicit key
     cases_table.set(
         "input",
-        lua.create_function(|_, key: String| {
-            Ok(CaseSpecEntry(CaseSpec::Input { key }))
-        })?,
+        lua.create_function(|_, key: String| Ok(CaseSpecEntry(CaseSpec::Input { key })))?,
     )?;
 
     lua.globals().set("Cases", cases_table)?;

@@ -8,9 +8,7 @@ use crate::test_utils::TestHarnessBuilder;
 #[test]
 #[named]
 fn test_lua_select_prompt() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_select_prompt();
     assert_eq!(prompt_info.message(), "Language:");
@@ -31,9 +29,7 @@ fn test_lua_select_prompt() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_select_prompt_with_options() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_select_prompt();
     assert_eq!(prompt_info.message(), "Language:");
@@ -52,9 +48,7 @@ fn test_lua_select_prompt_with_options() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_select_prompt_non_optional() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let _ = harness.expect_select_prompt();
     harness.respond_none();
@@ -86,9 +80,7 @@ fn test_lua_select_prompt_with_answer() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_select_prompt_allow_other() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_select_prompt();
     assert_eq!(prompt_info.option_values(), vec!["Rust", "Java", "Go"]);

@@ -3,9 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use archetect_api::{
-    ClientMessage, IoError, PromptEnvelope, ScriptIoHandle, ScriptMessage, SegmentInfo, SegmentRef,
-};
+use archetect_api::{ClientMessage, IoError, PromptEnvelope, ScriptIoHandle, ScriptMessage, SegmentInfo, SegmentRef};
 
 /// One thing the probe saw, in the order the script did it. Prompts alone
 /// give a flat list; the container events are what let the probe hand back a
@@ -63,12 +61,9 @@ impl ProbeDriver {
             serde_json::Value::String(s) => ClientMessage::String(s.clone()),
             serde_json::Value::Bool(b) => ClientMessage::Boolean(*b),
             serde_json::Value::Number(n) => ClientMessage::Integer(n.as_i64().unwrap_or(0)),
-            serde_json::Value::Array(items) => ClientMessage::Array(
-                items
-                    .iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect(),
-            ),
+            serde_json::Value::Array(items) => {
+                ClientMessage::Array(items.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            }
             _ => return None,
         })
     }
@@ -111,13 +106,7 @@ fn synthesize(msg: &ScriptMessage) -> Option<ClientMessage> {
                 if need == 0 {
                     ClientMessage::Array(Vec::new())
                 } else {
-                    ClientMessage::Array(
-                        info.options()
-                            .iter()
-                            .take(need)
-                            .map(|o| o.value.clone())
-                            .collect(),
-                    )
+                    ClientMessage::Array(info.options().iter().take(need).map(|o| o.value.clone()).collect())
                 }
             }
         }),
@@ -175,9 +164,6 @@ impl ScriptIoHandle for ProbeDriver {
 
     fn receive(&self) -> Result<ClientMessage, IoError> {
         let mut state = self.state.lock().expect("probe state lock");
-        state
-            .queued
-            .pop_front()
-            .ok_or(IoError::ClientDisconnected)
+        state.queued.pop_front().ok_or(IoError::ClientDisconnected)
     }
 }

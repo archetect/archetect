@@ -1,9 +1,9 @@
-use std::env::VarError;
-use archetect_api::IoError;
 use crate::errors::answer_error::AnswerFileError;
 use crate::errors::{ArchetypeError, RenderError, SourceError};
 use crate::errors::{CatalogError, SystemError};
+use archetect_api::IoError;
 use shellexpand::LookupError;
+use std::env::VarError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ArchetectError {

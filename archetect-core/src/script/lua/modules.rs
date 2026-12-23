@@ -29,9 +29,9 @@ pub fn register_all(
     // synthetic per-consumer staging dir under the archetect cache.
     let staged_libraries = if let Some(catalog) = archetype.manifest().catalog() {
         let mut stager = crate::library::LibraryStager::new(archetect.clone(), archetype.root());
-        stager.stage(catalog).map_err(|e| {
-            LuaError::RuntimeError(format!("library staging failed: {}", e))
-        })?
+        stager
+            .stage(catalog)
+            .map_err(|e| LuaError::RuntimeError(format!("library staging failed: {}", e)))?
     } else {
         Vec::new()
     };
@@ -72,10 +72,7 @@ pub fn register_all(
     // known library sources. The sandbox check is intentionally bypassed
     // because the canonicalized files live in the libraries' source dirs,
     // not under the staging root.
-    if let Some(first_with_includes) = staged_libraries
-        .iter()
-        .find_map(|lib| lib.includes_dir.as_ref())
-    {
+    if let Some(first_with_includes) = staged_libraries.iter().find_map(|lib| lib.includes_dir.as_ref()) {
         if let Some(parent) = first_with_includes.parent() {
             includes_dirs.push((parent.to_owned(), IncludeTrust::System));
         }
@@ -89,7 +86,15 @@ pub fn register_all(
         })
         .with_includes_dirs(includes_dirs);
     let cache = Rc::new(RefCell::new(cache));
-    register_lua_directory_module(lua, archetype, archetect, render_context, &filters, cache.clone(), &staged_libraries)?;
+    register_lua_directory_module(
+        lua,
+        archetype,
+        archetect,
+        render_context,
+        &filters,
+        cache.clone(),
+        &staged_libraries,
+    )?;
     register_lua_file_module(lua, archetype, archetect, render_context, &filters, cache)?;
     register_lua_template_module(lua, archetect, render_context, &filters)?;
 
@@ -157,10 +162,7 @@ fn register_lua_libraries(
     //    (<staging>/lib/), and each library's lib/ is symlinked underneath
     //    its catalog map key. We add the SHARED parent so a single
     //    package.path entry covers every library.
-    if let Some(first_with_lib) = staged_libraries
-        .iter()
-        .find_map(|lib| lib.lib_dir.as_ref())
-    {
+    if let Some(first_with_lib) = staged_libraries.iter().find_map(|lib| lib.lib_dir.as_ref()) {
         if let Some(parent) = first_with_lib.parent() {
             prepend_segments.push(format!("{}/?.lua", parent));
             prepend_segments.push(format!("{}/?/init.lua", parent));
@@ -182,19 +184,13 @@ fn register_lua_libraries(
     Ok(())
 }
 
-fn register_context_constructor(
-    lua: &Lua,
-    archetect: &Archetect,
-    render_context: &RenderContext,
-) -> LuaResult<()> {
+fn register_context_constructor(lua: &Lua, archetect: &Archetect, render_context: &RenderContext) -> LuaResult<()> {
     let archetect = archetect.clone();
     let render_context = render_context.clone();
     let context_table = lua.create_table()?;
     context_table.set(
         "new",
-        lua.create_function(move |_, ()| {
-            Ok(Context::new(archetect.clone(), render_context.clone()))
-        })?,
+        lua.create_function(move |_, ()| Ok(Context::new(archetect.clone(), render_context.clone())))?,
     )?;
     lua.globals().set("Context", context_table)?;
     Ok(())
@@ -202,10 +198,7 @@ fn register_context_constructor(
 
 // ── archetect module (binary introspection + answers) ───────────────
 
-fn register_archetect_module(
-    lua: &Lua,
-    archetect: &Archetect,
-) -> LuaResult<()> {
+fn register_archetect_module(lua: &Lua, archetect: &Archetect) -> LuaResult<()> {
     let archetect_table = lua.create_table()?;
 
     // `archetect` is the *binary / process / platform* — info that is
@@ -221,10 +214,7 @@ fn register_archetect_module(
     // Process-mode flags (folded in from the old top-level `runtime` global).
     archetect_table.set("is_offline", archetect.is_offline())?;
     archetect_table.set("is_headless", archetect.is_headless())?;
-    archetect_table.set(
-        "locals_enabled",
-        archetect.configuration().locals().enabled(),
-    )?;
+    archetect_table.set("locals_enabled", archetect.configuration().locals().enabled())?;
 
     // archetect.env — platform info (os, arch, family, is_* booleans).
     archetect_table.set("env", build_env_table(lua)?)?;
@@ -258,10 +248,7 @@ fn register_archetype_module(
     // Tracks the `-d` flag. Pair with `Location.Destination` when using
     // `file.*` operations; use the string directly when passing to shell
     // helpers or constructing paths by hand.
-    archetype_table.set(
-        "destination",
-        render_context.destination().to_string(),
-    )?;
+    archetype_table.set("destination", render_context.destination().to_string())?;
 
     let authors: Vec<String> = archetype
         .directory()
@@ -297,11 +284,7 @@ fn register_archetype_module(
     // booleans over the same logic.
     let registry: Vec<(String, String)> = staged_libraries
         .iter()
-        .filter_map(|lib| {
-            lib.lib_dir
-                .as_ref()
-                .map(|d| (d.to_string(), lib.name.clone()))
-        })
+        .filter_map(|lib| lib.lib_dir.as_ref().map(|d| (d.to_string(), lib.name.clone())))
         .collect();
 
     let registry_for_mount = registry.clone();
@@ -379,12 +362,9 @@ fn caller_mount_key(lua: &Lua, registry: &[(String, String)]) -> LuaResult<Optio
     if registry.is_empty() {
         return Ok(None);
     }
-    let source: Option<String> = lua.inspect_stack(1, |dbg| {
-        dbg.source()
-            .source
-            .as_ref()
-            .map(|s| s.as_ref().to_string())
-    }).flatten();
+    let source: Option<String> = lua
+        .inspect_stack(1, |dbg| dbg.source().source.as_ref().map(|s| s.as_ref().to_string()))
+        .flatten();
     let Some(source) = source else {
         return Ok(None);
     };
@@ -418,9 +398,7 @@ fn caller_archetype_root(
         return Ok(None);
     }
     let source: Option<String> = lua
-        .inspect_stack(1, |dbg| {
-            dbg.source().source.as_ref().map(|s| s.as_ref().to_string())
-        })
+        .inspect_stack(1, |dbg| dbg.source().source.as_ref().map(|s| s.as_ref().to_string()))
         .flatten();
     let Some(source) = source else {
         return Ok(None);
@@ -458,95 +436,95 @@ fn register_catalog_module(
 
     catalog_table.set(
         "render",
-        lua.create_function(
-            move |_, args: mlua::MultiValue| {
-                let (path, context_ud, opts) = parse_catalog_render_args(&args)?;
+        lua.create_function(move |_, args: mlua::MultiValue| {
+            let (path, context_ud, opts) = parse_catalog_render_args(&args)?;
 
-                let raw_catalog = parent.manifest().catalog().ok_or_else(|| {
-                    LuaError::RuntimeError("No catalog entries defined in archetype.yaml".to_string())
-                })?;
+            let raw_catalog = parent
+                .manifest()
+                .catalog()
+                .ok_or_else(|| LuaError::RuntimeError("No catalog entries defined in archetype.yaml".to_string()))?;
 
-                // Normalize relative source paths against the consumer
-                // archetype's root before dispatching. This makes
-                // catalog entries portable across the directories
-                // archetect might be invoked from. Library staging in
-                // commit 4 already does this; mirror it here so the
-                // dispatch path has the same semantics.
-                let catalog = crate::catalog::dispatch::normalize_catalog_sources(parent.root(), raw_catalog);
-                let catalog = &catalog;
+            // Normalize relative source paths against the consumer
+            // archetype's root before dispatching. This makes
+            // catalog entries portable across the directories
+            // archetect might be invoked from. Library staging in
+            // commit 4 already does this; mirror it here so the
+            // dispatch path has the same semantics.
+            let catalog = crate::catalog::dispatch::normalize_catalog_sources(parent.root(), raw_catalog);
+            let catalog = &catalog;
 
-                let context_map = {
-                    let context = context_ud.borrow::<Context>()?;
-                    context.to_context_map()
-                };
+            let context_map = {
+                let context = context_ud.borrow::<Context>()?;
+                context.to_context_map()
+            };
 
-                let mut destination = ctx.destination().to_path_buf();
-                if let Some(ref opts) = opts {
-                    if let Ok(dest_str) = opts.get::<String>("destination".to_string()) {
-                        let dest_str = restrict_path(&dest_str)?;
-                        destination = destination.join(dest_str);
-                    }
+            let mut destination = ctx.destination().to_path_buf();
+            if let Some(ref opts) = opts {
+                if let Ok(dest_str) = opts.get::<String>("destination".to_string()) {
+                    let dest_str = restrict_path(&dest_str)?;
+                    destination = destination.join(dest_str);
                 }
+            }
 
-                let mut child_context = RenderContext::new(destination, context_map);
+            let mut child_context = RenderContext::new(destination, context_map);
 
-                // Children inherit the parent's flag bags; opts overlay them
-                // per-item (`name` adds, `name=false` removes). Catalog entry
-                // values are overlaid later, inside dispatch, so the leaf
-                // entry is the most specific layer.
-                // See docs/specs/flag-resolution-semantics.md.
-                child_context.set_switches(ctx.switches().clone());
-                child_context.set_use_defaults(ctx.use_defaults().clone());
-                child_context.set_use_defaults_all(ctx.use_defaults_all());
-                if let Some(ref opts) = opts {
-                    if let Ok(switches) = opts.get::<Vec<String>>("switches".to_string()) {
-                        let mut set = child_context.switches().clone();
-                        crate::flags::overlay_flag_tokens(
-                            &mut set,
-                            switches.iter().map(String::as_str),
-                            "switch",
-                            "catalog.render options",
-                        )
-                        .map_err(|e| LuaError::RuntimeError(e.to_string()))?;
-                        child_context.set_switches(set);
-                    }
-                    if let Ok(defaults) = opts.get::<Vec<String>>("use_defaults".to_string()) {
-                        let mut set = child_context.use_defaults().clone();
-                        crate::flags::overlay_flag_tokens(
-                            &mut set,
-                            defaults.iter().map(String::as_str),
-                            "use-default",
-                            "catalog.render options",
-                        )
-                        .map_err(|e| LuaError::RuntimeError(e.to_string()))?;
-                        child_context.set_use_defaults(set);
-                    }
-                    if let Ok(use_defaults_all) = opts.get::<bool>("use_defaults_all".to_string()) {
-                        child_context.set_use_defaults_all(use_defaults_all);
-                    }
+            // Children inherit the parent's flag bags; opts overlay them
+            // per-item (`name` adds, `name=false` removes). Catalog entry
+            // values are overlaid later, inside dispatch, so the leaf
+            // entry is the most specific layer.
+            // See docs/specs/flag-resolution-semantics.md.
+            child_context.set_switches(ctx.switches().clone());
+            child_context.set_use_defaults(ctx.use_defaults().clone());
+            child_context.set_use_defaults_all(ctx.use_defaults_all());
+            if let Some(ref opts) = opts {
+                if let Ok(switches) = opts.get::<Vec<String>>("switches".to_string()) {
+                    let mut set = child_context.switches().clone();
+                    crate::flags::overlay_flag_tokens(
+                        &mut set,
+                        switches.iter().map(String::as_str),
+                        "switch",
+                        "catalog.render options",
+                    )
+                    .map_err(|e| LuaError::RuntimeError(e.to_string()))?;
+                    child_context.set_switches(set);
                 }
+                if let Ok(defaults) = opts.get::<Vec<String>>("use_defaults".to_string()) {
+                    let mut set = child_context.use_defaults().clone();
+                    crate::flags::overlay_flag_tokens(
+                        &mut set,
+                        defaults.iter().map(String::as_str),
+                        "use-default",
+                        "catalog.render options",
+                    )
+                    .map_err(|e| LuaError::RuntimeError(e.to_string()))?;
+                    child_context.set_use_defaults(set);
+                }
+                if let Ok(use_defaults_all) = opts.get::<bool>("use_defaults_all".to_string()) {
+                    child_context.set_use_defaults_all(use_defaults_all);
+                }
+            }
 
-                let result = crate::catalog::dispatch::dispatch(&arc, catalog, path.as_deref(), child_context)
-                    .map_err(|e| match e {
-                        // Preserve the "Prompt aborted" sentinel so the
-                        // outer execute() detects the cancel via
-                        // is_prompt_abort and propagates it up as a
-                        // clean exit rather than a generic error.
-                        crate::errors::ArchetectError::ArchetypeError(
-                            crate::errors::ArchetypeError::PromptAborted,
-                        ) => LuaError::RuntimeError("Prompt aborted".to_string()),
-                        other => LuaError::RuntimeError(format!("Catalog error: {}", other)),
-                    })?;
+            let result = crate::catalog::dispatch::dispatch(&arc, catalog, path.as_deref(), child_context).map_err(
+                |e| match e {
+                    // Preserve the "Prompt aborted" sentinel so the
+                    // outer execute() detects the cancel via
+                    // is_prompt_abort and propagates it up as a
+                    // clean exit rather than a generic error.
+                    crate::errors::ArchetectError::ArchetypeError(crate::errors::ArchetypeError::PromptAborted) => {
+                        LuaError::RuntimeError("Prompt aborted".to_string())
+                    }
+                    other => LuaError::RuntimeError(format!("Catalog error: {}", other)),
+                },
+            )?;
 
-                // Convert the child's resulting ContextValue back into a fresh
-                // Lua Context userdata. The parent's `context` argument is
-                // unchanged — value semantics — and the parent decides what
-                // to do with the returned value via Lua's normal assignment
-                // (`context = catalog.render(...)`) or by calling
-                // `context:merge(catalog.render(...))`.
-                child_value_to_context(&arc, &ctx, result)
-            },
-        )?,
+            // Convert the child's resulting ContextValue back into a fresh
+            // Lua Context userdata. The parent's `context` argument is
+            // unchanged — value semantics — and the parent decides what
+            // to do with the returned value via Lua's normal assignment
+            // (`context = catalog.render(...)`) or by calling
+            // `context:merge(catalog.render(...))`.
+            child_value_to_context(&arc, &ctx, result)
+        })?,
     )?;
 
     lua.globals().set("catalog", catalog_table)?;
@@ -574,10 +552,7 @@ fn child_value_to_context(
     // Build a fresh RenderContext seeded with the child's resulting map,
     // then construct a Context against it. This is the same path
     // Context.new() takes from a script.
-    let child_render_context = RenderContext::new(
-        render_context.destination().to_path_buf(),
-        map,
-    );
+    let child_render_context = RenderContext::new(render_context.destination().to_path_buf(), map);
     Ok(Context::new(archetect.clone(), child_render_context))
 }
 
@@ -609,7 +584,8 @@ fn parse_catalog_render_args(args: &mlua::MultiValue) -> LuaResult<(Option<Strin
             Ok((Some(path), context_ud, Some(opts)))
         }
         n => Err(LuaError::RuntimeError(format!(
-            "catalog.render() takes 1-3 arguments, got {}", n
+            "catalog.render() takes 1-3 arguments, got {}",
+            n
         ))),
     }
 }
@@ -709,11 +685,7 @@ fn register_lua_directory_module(
     // always using the consumer's root.
     let dir_source_registry: Vec<(String, camino::Utf8PathBuf)> = staged_libraries
         .iter()
-        .filter_map(|lib| {
-            lib.lib_dir
-                .as_ref()
-                .map(|d| (d.to_string(), lib.source_root.clone()))
-        })
+        .filter_map(|lib| lib.lib_dir.as_ref().map(|d| (d.to_string(), lib.source_root.clone())))
         .collect();
 
     directory_table.set(
@@ -729,8 +701,7 @@ fn register_lua_directory_module(
                 // `directory.render("contents/base", context)` finds the
                 // library's templates. When called from the consumer's main
                 // script, it falls back to the consumer's root as before.
-                let base = caller_archetype_root(lua, &dir_source_registry)?
-                    .unwrap_or_else(|| arch.root().to_owned());
+                let base = caller_archetype_root(lua, &dir_source_registry)?.unwrap_or_else(|| arch.root().to_owned());
                 let source = base.join(&dir_name);
                 let mut destination = ctx.destination().to_owned();
 
@@ -827,9 +798,8 @@ fn register_lua_file_module(
                         path
                     )));
                 }
-                std::fs::read_to_string(resolved.as_std_path()).map_err(|err| {
-                    LuaError::RuntimeError(format!("file.read: {}: {}", path, err))
-                })
+                std::fs::read_to_string(resolved.as_std_path())
+                    .map_err(|err| LuaError::RuntimeError(format!("file.read: {}: {}", path, err)))
             })?,
         )?;
     }
@@ -853,7 +823,9 @@ fn register_lua_file_module(
         file_table.set(
             "render",
             lua.create_function(
-                move |lua, (source, context_ud, opts): (String, AnyUserData, Option<Table>)| -> LuaResult<Option<String>> {
+                move |lua,
+                      (source, context_ud, opts): (String, AnyUserData, Option<Table>)|
+                      -> LuaResult<Option<String>> {
                     restrict_path(&source)?;
                     if std::path::Path::new(&source).is_absolute() {
                         return Err(LuaError::RuntimeError(format!(
@@ -868,11 +840,9 @@ fn register_lua_file_module(
                         // Fall back to the include search path so library
                         // modules can call file.render(archetype.include_path("foo.atl"), ctx)
                         // and reach their own staged includes.
-                        let resolved = cache.borrow().find_include(&source)
-                            .ok_or_else(|| LuaError::RuntimeError(format!(
-                                "file.render: source is not a regular file: {}",
-                                source
-                            )))?;
+                        let resolved = cache.borrow().find_include(&source).ok_or_else(|| {
+                            LuaError::RuntimeError(format!("file.render: source is not a regular file: {}", source))
+                        })?;
                         // Add the resolved file's parent dir so sibling
                         // fragments are reachable as {% include "sibling.atl" %}
                         // without a namespace prefix.
@@ -1020,12 +990,10 @@ fn resolve_file_path(
         FileLocation::Archetype => archetype_root.to_owned(),
         FileLocation::Destination => destination.to_owned(),
         FileLocation::Cwd => {
-            let cwd = std::env::current_dir().map_err(|err| {
-                LuaError::RuntimeError(format!("file.*: could not read cwd: {}", err))
-            })?;
-            camino::Utf8PathBuf::from_path_buf(cwd).map_err(|bad| {
-                LuaError::RuntimeError(format!("file.*: cwd is not valid UTF-8: {:?}", bad))
-            })?
+            let cwd = std::env::current_dir()
+                .map_err(|err| LuaError::RuntimeError(format!("file.*: could not read cwd: {}", err)))?;
+            camino::Utf8PathBuf::from_path_buf(cwd)
+                .map_err(|bad| LuaError::RuntimeError(format!("file.*: cwd is not valid UTF-8: {:?}", bad)))?
         }
     };
 
@@ -1060,81 +1028,89 @@ fn register_lua_template_module(
     let ctx_default_dest = render_context.destination().to_owned();
     template_table.set(
         "render",
-        lua.create_function(move |lua, (tmpl, context_ud, opts): (String, AnyUserData, Option<Table>)| -> LuaResult<Option<String>> {
-            let context = context_ud.borrow::<Context>()?;
-            let ctx_table = context.to_lua_table(lua)?;
+        lua.create_function(
+            move |lua, (tmpl, context_ud, opts): (String, AnyUserData, Option<Table>)| -> LuaResult<Option<String>> {
+                let context = context_ud.borrow::<Context>()?;
+                let ctx_table = context.to_lua_table(lua)?;
 
-            let compiled = crate::templating::atl::TemplateCompiler::compile(&tmpl, "<inline>")
-                .map_err(|e| LuaError::RuntimeError(format!("Template compile error: {}", e)))?;
+                let compiled = crate::templating::atl::TemplateCompiler::compile(&tmpl, "<inline>")
+                    .map_err(|e| LuaError::RuntimeError(format!("Template compile error: {}", e)))?;
 
-            let func: mlua::Function = lua.load(&compiled.source).eval()
-                .map_err(|e| LuaError::RuntimeError(format!("Template load error: {}", e)))?;
+                let func: mlua::Function = lua
+                    .load(&compiled.source)
+                    .eval()
+                    .map_err(|e| LuaError::RuntimeError(format!("Template load error: {}", e)))?;
 
-            let rendered: String = func.call::<String>((ctx_table, filters_for_render.clone()))
-                .map_err(|e| LuaError::RuntimeError(format!("Template error: {}", e)))?;
+                let rendered: String = func
+                    .call::<String>((ctx_table, filters_for_render.clone()))
+                    .map_err(|e| LuaError::RuntimeError(format!("Template error: {}", e)))?;
 
-            // No opts.destination → return the rendered string.
-            // opts.destination present → write to disk and return nil.
-            let dest_opt: Option<String> = match opts.as_ref() {
-                Some(o) => match o.get::<String>("destination".to_string()) {
-                    Ok(d) => {
-                        restrict_path(&d)?;
-                        if std::path::Path::new(&d).is_absolute() {
-                            return Err(LuaError::RuntimeError(format!(
-                                "template.render: destination must be relative: {}",
-                                d
-                            )));
-                        }
-                        Some(d)
-                    }
-                    Err(_) => None,
-                },
-                None => None,
-            };
-
-            if let Some(dest_rel) = dest_opt {
-                let destination = ctx_default_dest.join(&dest_rel);
-                let overwrite_policy = extract_overwrite_policy(&opts);
-                // Send the same WriteDirectory + WriteFile pair file.render
-                // uses, going through the IO channel so all the existing
-                // policy / hook handling applies.
-                if let Some(parent) = destination.parent() {
-                    if !parent.as_str().is_empty() {
-                        arc.request(archetect_api::ScriptMessage::WriteDirectory(
-                            archetect_api::WriteDirectoryInfo {
-                                path: parent.to_string(),
-                            },
-                        )).map_err(|e| LuaError::RuntimeError(format!("Write error: {}", e)))?;
-                        match arc.response().map_err(|e| LuaError::RuntimeError(format!("{}", e)))? {
-                            archetect_api::ClientMessage::Ack => {}
-                            archetect_api::ClientMessage::Error(msg) => {
+                // No opts.destination → return the rendered string.
+                // opts.destination present → write to disk and return nil.
+                let dest_opt: Option<String> = match opts.as_ref() {
+                    Some(o) => match o.get::<String>("destination".to_string()) {
+                        Ok(d) => {
+                            restrict_path(&d)?;
+                            if std::path::Path::new(&d).is_absolute() {
                                 return Err(LuaError::RuntimeError(format!(
-                                    "template.render: failed to create destination dir {}: {}",
-                                    parent, msg
+                                    "template.render: destination must be relative: {}",
+                                    d
                                 )));
                             }
-                            other => return Err(LuaError::RuntimeError(format!("Unexpected response: {:?}", other))),
+                            Some(d)
+                        }
+                        Err(_) => None,
+                    },
+                    None => None,
+                };
+
+                if let Some(dest_rel) = dest_opt {
+                    let destination = ctx_default_dest.join(&dest_rel);
+                    let overwrite_policy = extract_overwrite_policy(&opts);
+                    // Send the same WriteDirectory + WriteFile pair file.render
+                    // uses, going through the IO channel so all the existing
+                    // policy / hook handling applies.
+                    if let Some(parent) = destination.parent() {
+                        if !parent.as_str().is_empty() {
+                            arc.request(archetect_api::ScriptMessage::WriteDirectory(
+                                archetect_api::WriteDirectoryInfo {
+                                    path: parent.to_string(),
+                                },
+                            ))
+                            .map_err(|e| LuaError::RuntimeError(format!("Write error: {}", e)))?;
+                            match arc.response().map_err(|e| LuaError::RuntimeError(format!("{}", e)))? {
+                                archetect_api::ClientMessage::Ack => {}
+                                archetect_api::ClientMessage::Error(msg) => {
+                                    return Err(LuaError::RuntimeError(format!(
+                                        "template.render: failed to create destination dir {}: {}",
+                                        parent, msg
+                                    )));
+                                }
+                                other => {
+                                    return Err(LuaError::RuntimeError(format!("Unexpected response: {:?}", other)))
+                                }
+                            }
                         }
                     }
-                }
-                arc.request(archetect_api::ScriptMessage::WriteFile(
-                    archetect_api::WriteFileInfo {
+                    arc.request(archetect_api::ScriptMessage::WriteFile(archetect_api::WriteFileInfo {
                         destination: destination.to_string(),
                         contents: rendered.into_bytes(),
                         existing_file_policy: overwrite_policy.into(),
-                    },
-                )).map_err(|e| LuaError::RuntimeError(format!("Write error: {}", e)))?;
-                match arc.response().map_err(|e| LuaError::RuntimeError(format!("{}", e)))? {
-                    archetect_api::ClientMessage::Ack => Ok(None),
-                    archetect_api::ClientMessage::Error(msg) => Err(LuaError::RuntimeError(format!(
-                        "template.render: write failed for {}: {}", destination, msg
-                    ))),
-                    other => Err(LuaError::RuntimeError(format!("Unexpected response: {:?}", other))),
+                    }))
+                    .map_err(|e| LuaError::RuntimeError(format!("Write error: {}", e)))?;
+                    match arc.response().map_err(|e| LuaError::RuntimeError(format!("{}", e)))? {
+                        archetect_api::ClientMessage::Ack => Ok(None),
+                        archetect_api::ClientMessage::Error(msg) => Err(LuaError::RuntimeError(format!(
+                            "template.render: write failed for {}: {}",
+                            destination, msg
+                        ))),
+                        other => Err(LuaError::RuntimeError(format!("Unexpected response: {:?}", other))),
+                    }
+                } else {
+                    Ok(Some(rendered))
                 }
-            } else {
-                Ok(Some(rendered))
-            }
-        })?,
+            },
+        )?,
     )?;
 
     let filters_for_register = filters.clone();
@@ -1282,8 +1258,8 @@ fn register_format_module(lua: &Lua) -> LuaResult<()> {
     format_table.set(
         "from_toml",
         lua.create_function(|lua, toml_str: String| {
-            let json_value: serde_json::Value = toml::from_str(&toml_str)
-                .map_err(|e| LuaError::RuntimeError(format!("TOML parse error: {}", e)))?;
+            let json_value: serde_json::Value =
+                toml::from_str(&toml_str).map_err(|e| LuaError::RuntimeError(format!("TOML parse error: {}", e)))?;
             json_to_lua_value(lua, &json_value)
         })?,
     )?;
@@ -1338,11 +1314,9 @@ fn lua_value_to_json(value: &Value) -> LuaResult<serde_json::Value> {
         Value::Nil => Ok(serde_json::Value::Null),
         Value::Boolean(b) => Ok(serde_json::Value::Bool(*b)),
         Value::Integer(i) => Ok(serde_json::Value::Number((*i).into())),
-        Value::Number(n) => {
-            serde_json::Number::from_f64(*n)
-                .map(serde_json::Value::Number)
-                .ok_or_else(|| LuaError::RuntimeError("Cannot serialize NaN/Infinity".into()))
-        }
+        Value::Number(n) => serde_json::Number::from_f64(*n)
+            .map(serde_json::Value::Number)
+            .ok_or_else(|| LuaError::RuntimeError("Cannot serialize NaN/Infinity".into())),
         Value::String(s) => Ok(serde_json::Value::String(s.to_string_lossy().to_string())),
         Value::Table(table) => {
             // Check if it's an array (sequential integer keys starting at 1)
@@ -1393,9 +1367,7 @@ pub(crate) const EXIT_SENTINEL: &str = "__archetect_exit__";
 fn register_exit(lua: &Lua) -> LuaResult<()> {
     lua.globals().set(
         "exit",
-        lua.create_function(|_, ()| -> LuaResult<()> {
-            Err(LuaError::RuntimeError(EXIT_SENTINEL.to_string()))
-        })?,
+        lua.create_function(|_, ()| -> LuaResult<()> { Err(LuaError::RuntimeError(EXIT_SENTINEL.to_string())) })?,
     )?;
     Ok(())
 }
@@ -1406,34 +1378,49 @@ fn register_log(lua: &Lua, archetect: &Archetect) -> LuaResult<()> {
     let log_table = lua.create_table()?;
 
     let arc = archetect.clone();
-    log_table.set("info", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::LogInfo(msg));
-        Ok(())
-    })?)?;
+    log_table.set(
+        "info",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::LogInfo(msg));
+            Ok(())
+        })?,
+    )?;
 
     let arc = archetect.clone();
-    log_table.set("debug", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::LogDebug(msg));
-        Ok(())
-    })?)?;
+    log_table.set(
+        "debug",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::LogDebug(msg));
+            Ok(())
+        })?,
+    )?;
 
     let arc = archetect.clone();
-    log_table.set("warn", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::LogWarn(msg));
-        Ok(())
-    })?)?;
+    log_table.set(
+        "warn",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::LogWarn(msg));
+            Ok(())
+        })?,
+    )?;
 
     let arc = archetect.clone();
-    log_table.set("error", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::LogError(msg));
-        Ok(())
-    })?)?;
+    log_table.set(
+        "error",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::LogError(msg));
+            Ok(())
+        })?,
+    )?;
 
     let arc = archetect.clone();
-    log_table.set("trace", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::LogTrace(msg));
-        Ok(())
-    })?)?;
+    log_table.set(
+        "trace",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::LogTrace(msg));
+            Ok(())
+        })?,
+    )?;
 
     lua.globals().set("log", log_table)?;
     Ok(())
@@ -1445,16 +1432,22 @@ fn register_output(lua: &Lua, archetect: &Archetect) -> LuaResult<()> {
     let output_table = lua.create_table()?;
 
     let arc = archetect.clone();
-    output_table.set("print", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::Print(msg));
-        Ok(())
-    })?)?;
+    output_table.set(
+        "print",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::Print(msg));
+            Ok(())
+        })?,
+    )?;
 
     let arc = archetect.clone();
-    output_table.set("banner", lua.create_function(move |_, msg: String| {
-        let _ = arc.request(archetect_api::ScriptMessage::Display(msg));
-        Ok(())
-    })?)?;
+    output_table.set(
+        "banner",
+        lua.create_function(move |_, msg: String| {
+            let _ = arc.request(archetect_api::ScriptMessage::Display(msg));
+            Ok(())
+        })?,
+    )?;
 
     lua.globals().set("output", output_table)?;
     Ok(())
@@ -1491,7 +1484,8 @@ fn extract_overwrite_policy(opts: &Option<Table>) -> OverwritePolicy {
 fn restrict_path(path: &str) -> LuaResult<&str> {
     if path.starts_with("~/") || path.starts_with("../") || path.contains("/../") || path.ends_with("/..") {
         return Err(LuaError::RuntimeError(format!(
-            "Path manipulation not allowed: '{}'", path
+            "Path manipulation not allowed: '{}'",
+            path
         )));
     }
     Ok(path)
@@ -1579,14 +1573,10 @@ mod tests {
         let destination = camino::Utf8PathBuf::from("/a/dest");
         let lua = Lua::new();
         register_location_constants(&lua).unwrap();
-        let location: mlua::Value = lua
-            .load(r#"return Location.Destination"#)
-            .eval()
-            .unwrap();
+        let location: mlua::Value = lua.load(r#"return Location.Destination"#).eval().unwrap();
         let opts = lua.create_table().unwrap();
         opts.set("within", location).unwrap();
-        let got =
-            resolve_file_path(&archetype, &destination, ".git", &Some(opts)).unwrap();
+        let got = resolve_file_path(&archetype, &destination, ".git", &Some(opts)).unwrap();
         assert_eq!(got, camino::Utf8PathBuf::from("/a/dest/.git"));
     }
 
@@ -1594,8 +1584,7 @@ mod tests {
     fn resolve_file_path_rejects_absolute() {
         let archetype = camino::Utf8PathBuf::from("/a/arc");
         let destination = camino::Utf8PathBuf::from("/a/dest");
-        let err = resolve_file_path(&archetype, &destination, "/etc/passwd", &None)
-            .unwrap_err();
+        let err = resolve_file_path(&archetype, &destination, "/etc/passwd", &None).unwrap_err();
         assert!(err.to_string().contains("absolute paths not allowed"));
     }
 

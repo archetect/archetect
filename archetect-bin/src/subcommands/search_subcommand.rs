@@ -1,8 +1,8 @@
 use clap::ArgMatches;
 
-use archetect_core::Archetect;
 use archetect_core::catalog::catalog_index::{IndexEntry, IndexEntryKind};
 use archetect_core::catalog::catalog_indexer::CatalogIndexer;
+use archetect_core::Archetect;
 
 /// Full-text search across the resolved catalog. Mirrors the MCP
 /// `catalog_search` tool — matches name, description, path, and

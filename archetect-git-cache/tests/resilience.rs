@@ -116,10 +116,7 @@ fn if_missing_serves_warm_cache_while_the_write_lock_is_held() {
     );
     assert_eq!(r.freshness, Freshness::UpToDate { probed: false });
     assert_eq!(r.oid, warmed.oid, "the stale lane serves the warmed tree");
-    assert_eq!(
-        std::fs::read_to_string(r.tree_dir.join("file.txt")).unwrap(),
-        "one"
-    );
+    assert_eq!(std::fs::read_to_string(r.tree_dir.join("file.txt")).unwrap(), "one");
 
     let _ = FileExt::unlock(&held);
     std::fs::remove_dir_all(&root).ok();
@@ -154,10 +151,7 @@ fn a_mirror_dir_that_is_not_a_repository_is_recloned() {
             .unwrap_or_else(|err| panic!("{pull:?} resolve over a leftover mirror: {err}"));
         assert_eq!(r.freshness, Freshness::Cloned, "{pull:?} cloned the mirror again");
         assert_eq!(r.oid, warmed.oid);
-        assert_eq!(
-            std::fs::read_to_string(r.tree_dir.join("file.txt")).unwrap(),
-            "one"
-        );
+        assert_eq!(std::fs::read_to_string(r.tree_dir.join("file.txt")).unwrap(), "one");
     }
     std::fs::remove_dir_all(&root).ok();
 }

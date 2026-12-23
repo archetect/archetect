@@ -87,7 +87,13 @@ mod tests {
     #[test]
     fn test_parse_bare_name_enables() {
         let d = parse_flag_token("github", "switch", "test").unwrap();
-        assert_eq!(d, FlagDirective { name: "github".into(), enabled: true });
+        assert_eq!(
+            d,
+            FlagDirective {
+                name: "github".into(),
+                enabled: true
+            }
+        );
     }
 
     #[test]
@@ -99,7 +105,13 @@ mod tests {
     #[test]
     fn test_parse_false_disables() {
         let d = parse_flag_token("github=false", "switch", "test").unwrap();
-        assert_eq!(d, FlagDirective { name: "github".into(), enabled: false });
+        assert_eq!(
+            d,
+            FlagDirective {
+                name: "github".into(),
+                enabled: false
+            }
+        );
     }
 
     #[test]

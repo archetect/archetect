@@ -84,8 +84,7 @@ mod tests {
 
     #[test]
     fn rich_form_round_trips() {
-        let opt: PromptOption =
-            serde_json::from_str(r#"{"value":"pg","label":"PostgreSQL","help":"Prod"}"#).unwrap();
+        let opt: PromptOption = serde_json::from_str(r#"{"value":"pg","label":"PostgreSQL","help":"Prod"}"#).unwrap();
         assert_eq!(opt.value, "pg");
         assert_eq!(opt.label(), "PostgreSQL");
         assert_eq!(opt.help.as_deref(), Some("Prod"));

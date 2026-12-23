@@ -7,9 +7,7 @@ use crate::test_utils::TestHarnessBuilder;
 #[test]
 #[named]
 fn test_lua_cases_programming() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     // Snake case overwrites original key since snake_case("project_name") == "project_name"
     assert_eq!(harness.expect_log_info(), "my_cool_project");
@@ -36,14 +34,12 @@ fn test_lua_cases_programming() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_cases_enum_set() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     // Cases.set(Case.Snake, Case.Kebab, Case.Constant)
-    assert_eq!(harness.expect_log_info(), "my_app");       // snake
-    assert_eq!(harness.expect_log_info(), "my-app");        // kebab
-    assert_eq!(harness.expect_log_info(), "MY_APP");        // constant
+    assert_eq!(harness.expect_log_info(), "my_app"); // snake
+    assert_eq!(harness.expect_log_info(), "my-app"); // kebab
+    assert_eq!(harness.expect_log_info(), "MY_APP"); // constant
 
     assert!(harness.render_succeeded());
     Ok(())
@@ -52,9 +48,7 @@ fn test_lua_cases_enum_set() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_cases_enum_fixed() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     // Original value stored as-is
     assert_eq!(harness.expect_log_info(), "Hello World");
@@ -69,9 +63,7 @@ fn test_lua_cases_enum_fixed() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_cases_input() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     // Primary key gets snake-cased (expected Cases.programming() behavior)
     assert_eq!(harness.expect_log_info(), "my_cool_project");

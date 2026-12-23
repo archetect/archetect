@@ -4,9 +4,9 @@ use clap::ArgMatches;
 use inquire::Confirm;
 use log::{error, info};
 
-use archetect_core::Archetect;
 use archetect_core::catalog::PreCacher;
 use archetect_core::errors::ArchetectError;
+use archetect_core::Archetect;
 
 pub fn handle_cache_subcommand(args: &ArgMatches, archetect: &Archetect) -> Result<(), ArchetectError> {
     match args.subcommand() {
@@ -54,10 +54,7 @@ fn resolve_sources(args: &ArgMatches, archetect: &Archetect) -> Result<Vec<Strin
         )
     })?;
 
-    let sources: Vec<String> = catalog
-        .values()
-        .filter_map(|entry| entry.source.clone())
-        .collect();
+    let sources: Vec<String> = catalog.values().filter_map(|entry| entry.source.clone()).collect();
 
     if sources.is_empty() {
         return Err(ArchetectError::ConfigError(
@@ -95,8 +92,8 @@ fn handle_invalidate(source: &str, archetect: &Archetect) -> Result<(), Archetec
 fn handle_clear(archetect: &Archetect) -> Result<(), ArchetectError> {
     let cache_dir = archetect.layout().cache_dir();
     if !archetect.is_headless() {
-        let prompt = Confirm::new("Are you sure you want to remove all cached Archetypes and Catalogs?")
-            .with_default(false);
+        let prompt =
+            Confirm::new("Are you sure you want to remove all cached Archetypes and Catalogs?").with_default(false);
         match prompt.prompt() {
             Ok(true) => {}
             Ok(false) => {

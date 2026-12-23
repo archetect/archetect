@@ -59,8 +59,7 @@ pub fn build_tar(root: &str, entries: &[ArchiveEntry], compress: bool) -> io::Re
     if !compress {
         return Ok(tarball);
     }
-    let mut encoder =
-        flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(&tarball)?;
     encoder.finish()
 }
@@ -88,16 +87,21 @@ mod tests {
 
     fn entries() -> Vec<ArchiveEntry> {
         vec![
-            ArchiveEntry { path: "README.md".to_string(), contents: b"# orders\n".to_vec() },
-            ArchiveEntry { path: "src/main.rs".to_string(), contents: b"fn main() {}\n".to_vec() },
+            ArchiveEntry {
+                path: "README.md".to_string(),
+                contents: b"# orders\n".to_vec(),
+            },
+            ArchiveEntry {
+                path: "src/main.rs".to_string(),
+                contents: b"fn main() {}\n".to_vec(),
+            },
         ]
     }
 
     #[test]
     fn zip_nests_members_under_the_root_and_keeps_contents() {
         let bytes = build_zip("orders", &entries()).expect("zip builds");
-        let mut archive =
-            zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip reads back");
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip reads back");
 
         let names: Vec<String> = archive.file_names().map(String::from).collect();
         assert!(names.contains(&"orders/README.md".to_string()), "{:?}", names);

@@ -1,6 +1,6 @@
 mod bundle_mirror;
-mod catalog;
 mod cases;
+mod catalog;
 mod context;
 mod errors;
 mod git;

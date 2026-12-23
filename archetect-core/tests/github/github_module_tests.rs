@@ -24,15 +24,15 @@ mod tests {
     fn test_github_token_env_check() {
         // Test environment variable checking
         let original_token = env::var("GITHUB_TOKEN").ok();
-        
+
         // Test with token present
         env::set_var("GITHUB_TOKEN", "test_token");
         assert!(env::var("GITHUB_TOKEN").is_ok());
-        
+
         // Test with token absent
         env::remove_var("GITHUB_TOKEN");
         assert!(env::var("GITHUB_TOKEN").is_err());
-        
+
         // Restore original state
         if let Some(token) = original_token {
             env::set_var("GITHUB_TOKEN", token);
@@ -43,7 +43,7 @@ mod tests {
     // 1. A valid GITHUB_TOKEN
     // 2. Network access to GitHub API
     // 3. Appropriate test repositories or test user account
-    // 
+    //
     // These tests should be run as part of CI/CD with proper test infrastructure.
     // For now, manual testing can be done by:
     // 1. Setting GITHUB_TOKEN environment variable

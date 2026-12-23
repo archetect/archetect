@@ -31,10 +31,7 @@ pub fn handle_select_prompt(prompt_info: SelectPromptInfo, responses: &dyn Respo
     let default_cursor = prompt_info
         .default()
         .map(|d| {
-            let in_opts = prompt_info
-                .options()
-                .iter()
-                .position(|item| item.value.as_str() == d);
+            let in_opts = prompt_info.options().iter().position(|item| item.value.as_str() == d);
             match (in_opts, allow_other) {
                 (Some(idx), _) => Some((idx, None)),
                 (None, true) => Some((display_options.len() - 1, Some(d))),
@@ -72,10 +69,7 @@ pub fn handle_select_prompt(prompt_info: SelectPromptInfo, responses: &dyn Respo
             Ok(None) => break None,
             Err(InquireError::OperationCanceled) if !is_optional => continue,
             Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
-                if matches!(
-                    result,
-                    Err(InquireError::OperationInterrupted)
-                ) {
+                if matches!(result, Err(InquireError::OperationInterrupted)) {
                     responses.respond(ClientMessage::Abort);
                 } else {
                     responses.respond(ClientMessage::None);
@@ -100,7 +94,13 @@ pub fn handle_select_prompt(prompt_info: SelectPromptInfo, responses: &dyn Respo
     // User picked the "Other..." sentinel — collect freeform text.
     if allow_other && answer == other_label {
         let prefill = default_cursor.as_ref().and_then(|(_, pre)| pre.clone());
-        collect_other_text(prompt_info.message(), help_str.as_deref(), is_optional, prefill, responses);
+        collect_other_text(
+            prompt_info.message(),
+            help_str.as_deref(),
+            is_optional,
+            prefill,
+            responses,
+        );
         return;
     }
 

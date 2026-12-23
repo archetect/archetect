@@ -5,8 +5,8 @@ use archetect_api::ContextMap;
 use linked_hash_map::LinkedHashMap;
 use tokio::sync::mpsc;
 use tokio::time::sleep;
-use tokio_stream::{Stream, StreamExt};
 use tokio_stream::wrappers::ReceiverStream;
+use tokio_stream::{Stream, StreamExt};
 use tonic::{Request, Response, Status, Streaming};
 use tracing::{error, info, warn, Instrument};
 use uuid::Uuid;
@@ -80,8 +80,7 @@ impl ArchetectServiceCoreBuilder {
     }
 }
 
-type ResponseStream =
-    Pin<Box<dyn Stream<Item = Result<grpc::ScriptMessage, Status>> + Send>>;
+type ResponseStream = Pin<Box<dyn Stream<Item = Result<grpc::ScriptMessage, Status>> + Send>>;
 
 #[tonic::async_trait]
 impl ArchetectService for ArchetectServiceCore {
@@ -124,149 +123,123 @@ impl ArchetectService for ArchetectServiceCore {
         let default_action = self.default_action.clone();
 
         let task_span = stream_span.clone();
-        tokio::spawn(async move {
-            while let Some(message) = in_stream.next().await {
-                match message {
-                    Ok(message) => {
-                        if !initialized {
-                            let archetect = archetect.clone();
-                            let default_action = default_action.clone();
-                            archetect_handle = Some(tokio::task::spawn_blocking(move || {
-                                if let grpc::ClientMessage {
-                                    message:
-                                        Some(grpc::client_message::Message::Initialize(initialize)),
-                                } = message
-                                {
-                                    let answers = serde_yaml::from_str::<ContextMap>(
-                                        &initialize.answers_yaml,
-                                    )
-                                    .unwrap_or_else(|err| {
-                                        warn!("Failed to parse answers YAML: {}", err);
-                                        ContextMap::new()
-                                    });
+        tokio::spawn(
+            async move {
+                while let Some(message) = in_stream.next().await {
+                    match message {
+                        Ok(message) => {
+                            if !initialized {
+                                let archetect = archetect.clone();
+                                let default_action = default_action.clone();
+                                archetect_handle = Some(tokio::task::spawn_blocking(move || {
+                                    if let grpc::ClientMessage {
+                                        message: Some(grpc::client_message::Message::Initialize(initialize)),
+                                    } = message
+                                    {
+                                        let answers = serde_yaml::from_str::<ContextMap>(&initialize.answers_yaml)
+                                            .unwrap_or_else(|err| {
+                                                warn!("Failed to parse answers YAML: {}", err);
+                                                ContextMap::new()
+                                            });
 
-                                    // Default-deny for anything reaching outside
-                                    // the destination: the client enumerates
-                                    // what it will allow, and the render is
-                                    // refused up front if the archetype needs
-                                    // more than that.
-                                    archetect.restrict_capabilities(
-                                        initialize.capabilities.clone(),
-                                    );
+                                        // Default-deny for anything reaching outside
+                                        // the destination: the client enumerates
+                                        // what it will allow, and the render is
+                                        // refused up front if the archetype needs
+                                        // more than that.
+                                        archetect.restrict_capabilities(initialize.capabilities.clone());
 
-                                    let destination = initialize.destination;
-                                    let render_context = RenderContext::new(destination, answers)
-                                        .with_switches(
-                                            initialize
-                                                .switches
-                                                .iter()
-                                                .map(|v| v.to_string())
-                                                .collect(),
-                                        )
-                                        .with_use_defaults(
-                                            initialize
-                                                .use_defaults
-                                                .iter()
-                                                .map(|v| v.to_string())
-                                                .collect(),
-                                        )
-                                        .with_use_defaults_all(initialize.use_defaults_all);
+                                        let destination = initialize.destination;
+                                        let render_context = RenderContext::new(destination, answers)
+                                            .with_switches(initialize.switches.iter().map(|v| v.to_string()).collect())
+                                            .with_use_defaults(
+                                                initialize.use_defaults.iter().map(|v| v.to_string()).collect(),
+                                            )
+                                            .with_use_defaults_all(initialize.use_defaults_all);
 
-                                    // Resolve the render target. Priority:
-                                    //   1. Initialize.catalog_path — resolved with the
-                                    //      SAME walker DescribeArchetype uses, so any
-                                    //      path a client can describe, it can render.
-                                    //   2. The server's startup action (`archetect
-                                    //      server <action>`), validated at startup.
-                                    //   3. The catalog's own unambiguous default: a
-                                    //      "default" entry, or a single-leaf catalog.
-                                    // A caller is NEVER handed an arbitrary entry: an
-                                    // unresolvable or ambiguous target is an error
-                                    // naming the choices.
-                                    match resolve_render_target(
-                                        &archetect,
-                                        &initialize.catalog_path,
-                                        default_action.as_deref(),
-                                    ) {
-                                        Ok((entry, label)) => {
-                                            match dispatch::render_leaf(
-                                                &archetect,
-                                                &entry,
-                                                &label,
-                                                render_context,
-                                            ) {
-                                                Ok(_) => {
-                                                    info!("Successfully rendered '{}'", label);
-                                                    let artifacts = archetect.artifacts();
-                                                    let _ = archetect.request(
-                                                        ScriptMessage::CompleteSuccess(
-                                                            artifacts,
-                                                        ),
-                                                    );
-                                                }
-                                                Err(err) => {
-                                                    // The client cannot see this log — it is
-                                                    // on the other end of a wire. Without a
-                                                    // CompleteError the stream just ends and
-                                                    // a failed render is indistinguishable
-                                                    // from a successful one.
-                                                    error!("Render error: {:?}", err);
-                                                    let _ = archetect.request(
-                                                        ScriptMessage::CompleteError(
-                                                            err.to_string(),
-                                                        ),
-                                                    );
+                                        // Resolve the render target. Priority:
+                                        //   1. Initialize.catalog_path — resolved with the
+                                        //      SAME walker DescribeArchetype uses, so any
+                                        //      path a client can describe, it can render.
+                                        //   2. The server's startup action (`archetect
+                                        //      server <action>`), validated at startup.
+                                        //   3. The catalog's own unambiguous default: a
+                                        //      "default" entry, or a single-leaf catalog.
+                                        // A caller is NEVER handed an arbitrary entry: an
+                                        // unresolvable or ambiguous target is an error
+                                        // naming the choices.
+                                        match resolve_render_target(
+                                            &archetect,
+                                            &initialize.catalog_path,
+                                            default_action.as_deref(),
+                                        ) {
+                                            Ok((entry, label)) => {
+                                                match dispatch::render_leaf(&archetect, &entry, &label, render_context)
+                                                {
+                                                    Ok(_) => {
+                                                        info!("Successfully rendered '{}'", label);
+                                                        let artifacts = archetect.artifacts();
+                                                        let _ = archetect
+                                                            .request(ScriptMessage::CompleteSuccess(artifacts));
+                                                    }
+                                                    Err(err) => {
+                                                        // The client cannot see this log — it is
+                                                        // on the other end of a wire. Without a
+                                                        // CompleteError the stream just ends and
+                                                        // a failed render is indistinguishable
+                                                        // from a successful one.
+                                                        error!("Render error: {:?}", err);
+                                                        let _ = archetect
+                                                            .request(ScriptMessage::CompleteError(err.to_string()));
+                                                    }
                                                 }
                                             }
+                                            Err(message) => {
+                                                error!("Target resolution error: {}", message);
+                                                let _ = archetect.request(ScriptMessage::CompleteError(message));
+                                            }
                                         }
-                                        Err(message) => {
-                                            error!("Target resolution error: {}", message);
-                                            let _ = archetect.request(
-                                                ScriptMessage::CompleteError(message),
-                                            );
-                                        }
+                                    } else {
+                                        let _ = archetect.request(ScriptMessage::LogError(
+                                            "Improper Initialization Message".to_string(),
+                                        ));
                                     }
-                                } else {
-                                    let _ = archetect.request(ScriptMessage::LogError(
-                                        "Improper Initialization Message".to_string(),
-                                    ));
-                                }
-                            }));
+                                }));
 
-                            initialized = true;
-                        } else {
-                            let _ = client_tx.send(message).await;
+                                initialized = true;
+                            } else {
+                                let _ = client_tx.send(message).await;
+                            }
+                        }
+                        Err(err) => {
+                            warn!("gRPC Error: {}. Sending Abort Message", err);
+                            let _ = client_failure_tx
+                                .send(grpc::ClientMessage {
+                                    message: Some(grpc::client_message::Message::Abort(())),
+                                })
+                                .await;
                         }
                     }
-                    Err(err) => {
-                        warn!("gRPC Error: {}. Sending Abort Message", err);
-                        let _ = client_failure_tx
-                            .send(grpc::ClientMessage {
-                                message: Some(grpc::client_message::Message::Abort(())),
-                            })
-                            .await;
-                    }
                 }
-            }
 
-            if let Some(handle) = archetect_handle {
-                tokio::select! {
-                    _ = handle => {
-                        info!("Archetect thread closed successfully");
-                    },
-                    _ = sleep(Duration::from_secs(30)) => {
-                        error!("Archetect thread failed to close within 30 seconds");
-                    }
-                };
+                if let Some(handle) = archetect_handle {
+                    tokio::select! {
+                        _ = handle => {
+                            info!("Archetect thread closed successfully");
+                        },
+                        _ = sleep(Duration::from_secs(30)) => {
+                            error!("Archetect thread failed to close within 30 seconds");
+                        }
+                    };
+                }
+                info!("Client disconnected");
             }
-            info!("Client disconnected");
-        }.instrument(task_span));
+            .instrument(task_span),
+        );
 
         let out_stream = ReceiverStream::new(script_rx).map(Ok);
 
-        Ok(Response::new(
-            Box::pin(out_stream) as Self::StreamingApiStream
-        ))
+        Ok(Response::new(Box::pin(out_stream) as Self::StreamingApiStream))
     }
 
     async fn browse_catalog(
@@ -326,8 +299,7 @@ impl ArchetectService for ArchetectServiceCore {
             let answers: archetect_api::ContextMap = if answers_yaml.trim().is_empty() {
                 archetect_api::ContextMap::new()
             } else {
-                serde_yaml::from_str(&answers_yaml)
-                    .map_err(|e| format!("answers_yaml is not a YAML mapping: {}", e))?
+                serde_yaml::from_str(&answers_yaml).map_err(|e| format!("answers_yaml is not a YAML mapping: {}", e))?
             };
             let options = crate::interface::ProbeOptions {
                 explore,
@@ -453,9 +425,7 @@ fn resolve_render_target(
 /// entry. A multi-entry catalog without a "default" entry has no honest
 /// answer — the old behavior of picking the first source by declaration
 /// order handed callers an arbitrary archetype.
-fn resolve_default_entry(
-    catalog: &LinkedHashMap<String, CatalogEntry>,
-) -> Option<(CatalogEntry, String)> {
+fn resolve_default_entry(catalog: &LinkedHashMap<String, CatalogEntry>) -> Option<(CatalogEntry, String)> {
     if let Some(entry) = catalog.get("default") {
         return Some((entry.clone(), "default".to_string()));
     }

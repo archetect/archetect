@@ -9,10 +9,7 @@ use archetect_core::errors::ArchetectError;
 use archetect_core::server::{ArchetectServer, ArchetectServiceCore, TlsConfig};
 use archetect_core::Archetect;
 
-pub fn handle_server_subcommand(
-    args: &ArgMatches,
-    archetect: Archetect,
-) -> Result<(), ArchetectError> {
+pub fn handle_server_subcommand(args: &ArgMatches, archetect: Archetect) -> Result<(), ArchetectError> {
     // Config provides defaults; CLI flags override. `value_source` lets us
     // tell "user supplied this" from "clap filled in the default."
     let server_cfg = archetect.configuration().server().cloned();
@@ -29,9 +26,7 @@ pub fn handle_server_subcommand(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .map_err(|err| {
-            ArchetectError::ServerError(format!("Failed to start Tokio runtime: {}", err))
-        })?;
+        .map_err(|err| ArchetectError::ServerError(format!("Failed to start Tokio runtime: {}", err)))?;
 
     runtime
         .block_on(async {
@@ -39,9 +34,7 @@ pub fn handle_server_subcommand(
                 .with_default_action(default_action)
                 .build()
                 .await?;
-            let mut builder = ArchetectServer::builder(core)
-                .with_host(host)
-                .with_port(port);
+            let mut builder = ArchetectServer::builder(core).with_host(host).with_port(port);
             if let Some(tls) = tls {
                 builder = builder.with_tls(tls);
             }
@@ -79,17 +72,11 @@ fn cli_explicit(args: &ArgMatches, id: &str) -> bool {
 /// `DescribeArchetype` uses. An unset action (clap's "default" fill-in) means
 /// "no explicit action" — the catalog's own unambiguous default applies at
 /// render time. An explicit action must resolve to a renderable leaf.
-fn resolve_default_action(
-    args: &ArgMatches,
-    archetect: &Archetect,
-) -> Result<Option<String>, ArchetectError> {
+fn resolve_default_action(args: &ArgMatches, archetect: &Archetect) -> Result<Option<String>, ArchetectError> {
     if !cli_explicit(args, "action") {
         return Ok(None);
     }
-    let action = args
-        .get_one::<String>("action")
-        .expect("has default")
-        .to_string();
+    let action = args.get_one::<String>("action").expect("has default").to_string();
 
     let catalog = archetect.configuration().catalog().ok_or_else(|| {
         ArchetectError::ServerError(format!(
@@ -118,17 +105,12 @@ fn resolve_default_action(
 
 fn resolve_host(args: &ArgMatches, cfg: Option<&ConfigurationServerSection>) -> String {
     if cli_explicit(args, "host") {
-        return args
-            .get_one::<String>("host")
-            .expect("has value")
-            .to_string();
+        return args.get_one::<String>("host").expect("has value").to_string();
     }
     if let Some(host) = cfg.and_then(|c| c.host()) {
         return host.to_string();
     }
-    args.get_one::<String>("host")
-        .expect("has default")
-        .to_string()
+    args.get_one::<String>("host").expect("has default").to_string()
 }
 
 fn resolve_port(args: &ArgMatches, cfg: Option<&ConfigurationServerSection>) -> u16 {

@@ -77,7 +77,7 @@ impl TextPromptInfo {
     pub fn new<M: Into<String>, K: AsRef<str>>(message: M, key: Option<K>) -> Self {
         TextPromptInfo {
             message: message.into(),
-            key: key.map(|v|v.as_ref().to_string()),
+            key: key.map(|v| v.as_ref().to_string()),
             default: Default::default(),
             min: Some(1),
             max: Default::default(),

@@ -11,7 +11,11 @@ use archetect_core::Archetect;
 
 pub fn handle_learn_subcommand(args: &ArgMatches, archetect: &Archetect) -> Result<(), ArchetectError> {
     let env = RenderEnv::from_configuration(archetect.configuration(), archetect.layout().as_ref());
-    match learn::answer(args.get_one::<String>("topic").map(String::as_str), &env, Transport::Cli) {
+    match learn::answer(
+        args.get_one::<String>("topic").map(String::as_str),
+        &env,
+        Transport::Cli,
+    ) {
         Ok(text) => {
             println!("{}", text.trim_end());
             Ok(())
@@ -39,8 +43,7 @@ pub fn handle_introspect_subcommand(args: &ArgMatches) -> Result<(), ArchetectEr
             .collect();
         println!(
             "{}",
-            serde_json::to_string_pretty(&serde_json::json!({ "entries": items }))
-                .unwrap_or_else(|_| "{}".into())
+            serde_json::to_string_pretty(&serde_json::json!({ "entries": items })).unwrap_or_else(|_| "{}".into())
         );
         return Ok(());
     }
@@ -62,8 +65,8 @@ pub fn handle_skill_subcommand(args: &ArgMatches) -> Result<(), ArchetectError> 
         print!("{SKILL}");
         return Ok(());
     }
-    let root = std::env::current_dir()
-        .map_err(|e| ArchetectError::GeneralError(format!("skill: cannot resolve cwd: {e}")))?;
+    let root =
+        std::env::current_dir().map_err(|e| ArchetectError::GeneralError(format!("skill: cannot resolve cwd: {e}")))?;
     let dir = root.join(".claude/skills/archetect");
     let path = dir.join("SKILL.md");
     std::fs::create_dir_all(&dir)

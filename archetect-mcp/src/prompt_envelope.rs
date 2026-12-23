@@ -14,13 +14,34 @@ pub struct LogEntry {
 impl LogEntry {
     pub fn from_script_message(msg: &ScriptMessage) -> Option<Self> {
         match msg {
-            ScriptMessage::LogTrace(m) => Some(Self { level: "trace".into(), message: m.clone() }),
-            ScriptMessage::LogDebug(m) => Some(Self { level: "debug".into(), message: m.clone() }),
-            ScriptMessage::LogInfo(m) => Some(Self { level: "info".into(), message: m.clone() }),
-            ScriptMessage::LogWarn(m) => Some(Self { level: "warn".into(), message: m.clone() }),
-            ScriptMessage::LogError(m) => Some(Self { level: "error".into(), message: m.clone() }),
-            ScriptMessage::Print(m) => Some(Self { level: "print".into(), message: m.clone() }),
-            ScriptMessage::Display(m) => Some(Self { level: "display".into(), message: m.clone() }),
+            ScriptMessage::LogTrace(m) => Some(Self {
+                level: "trace".into(),
+                message: m.clone(),
+            }),
+            ScriptMessage::LogDebug(m) => Some(Self {
+                level: "debug".into(),
+                message: m.clone(),
+            }),
+            ScriptMessage::LogInfo(m) => Some(Self {
+                level: "info".into(),
+                message: m.clone(),
+            }),
+            ScriptMessage::LogWarn(m) => Some(Self {
+                level: "warn".into(),
+                message: m.clone(),
+            }),
+            ScriptMessage::LogError(m) => Some(Self {
+                level: "error".into(),
+                message: m.clone(),
+            }),
+            ScriptMessage::Print(m) => Some(Self {
+                level: "print".into(),
+                message: m.clone(),
+            }),
+            ScriptMessage::Display(m) => Some(Self {
+                level: "display".into(),
+                message: m.clone(),
+            }),
             _ => None,
         }
     }
@@ -74,7 +95,11 @@ impl CatalogEntryInfo {
 }
 
 fn non_empty_vec(v: &[String]) -> Option<Vec<String>> {
-    if v.is_empty() { None } else { Some(v.to_vec()) }
+    if v.is_empty() {
+        None
+    } else {
+        Some(v.to_vec())
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

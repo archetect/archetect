@@ -5,8 +5,7 @@ use clap::ArgMatches;
 use archetect_api::ContextMap;
 use archetect_core::errors::ArchetectError;
 use archetect_core::interface::{
-    probe_interface, DerivedInterface, InterfaceNode, InterfacePrompt, InterfaceSegment,
-    ProbeOptions,
+    probe_interface, DerivedInterface, InterfaceNode, InterfacePrompt, InterfaceSegment, ProbeOptions,
 };
 use archetect_core::system::{SystemLayout, XdgSystemLayout};
 use archetect_core::Archetect;
@@ -36,9 +35,7 @@ pub fn handle_interface_subcommand(
         ..ProbeOptions::default()
     };
 
-    let layout_factory = || -> Result<Box<dyn SystemLayout>, ArchetectError> {
-        Ok(Box::new(XdgSystemLayout::new()?))
-    };
+    let layout_factory = || -> Result<Box<dyn SystemLayout>, ArchetectError> { Ok(Box::new(XdgSystemLayout::new()?)) };
     let derived = probe_interface(archetect, &layout_factory, &source, &options)?;
 
     if matches.get_flag("answers-template") {
@@ -49,8 +46,7 @@ pub fn handle_interface_subcommand(
     if matches.get_flag("json") {
         println!(
             "{}",
-            serde_json::to_string_pretty(&derived)
-                .map_err(|e| ArchetectError::GeneralError(e.to_string()))?
+            serde_json::to_string_pretty(&derived).map_err(|e| ArchetectError::GeneralError(e.to_string()))?
         );
         return Ok(());
     }
@@ -146,9 +142,7 @@ fn summarize_node(
             }
         }
         InterfaceNode::Page(segment) => summarize_segment("PAGE", segment, depth, lookup, seen, out),
-        InterfaceNode::Section(segment) => {
-            summarize_segment("SECTION", segment, depth, lookup, seen, out)
-        }
+        InterfaceNode::Section(segment) => summarize_segment("SECTION", segment, depth, lookup, seen, out),
     }
 }
 
@@ -258,10 +252,7 @@ fn template_entry(prompt: &InterfacePrompt, out: &mut String) {
         None if envelope.optional => {
             out.push_str(&format!("# {}:            # optional — uncomment to answer\n\n", key))
         }
-        None => out.push_str(&format!(
-            "# {}:            # REQUIRED — uncomment and fill in\n\n",
-            key
-        )),
+        None => out.push_str(&format!("# {}:            # REQUIRED — uncomment and fill in\n\n", key)),
     }
 }
 
@@ -270,13 +261,10 @@ fn template_entry(prompt: &InterfacePrompt, out: &mut String) {
 /// heading over emptiness — so the template skips it.
 fn node_has_answers(node: &InterfaceNode, lookup: &BTreeMap<String, &InterfacePrompt>) -> bool {
     match node {
-        InterfaceNode::Prompt { key } => lookup
-            .get(key)
-            .is_some_and(|prompt| prompt.envelope.key.is_some()),
-        InterfaceNode::Page(segment) | InterfaceNode::Section(segment) => segment
-            .children
-            .iter()
-            .any(|child| node_has_answers(child, lookup)),
+        InterfaceNode::Prompt { key } => lookup.get(key).is_some_and(|prompt| prompt.envelope.key.is_some()),
+        InterfaceNode::Page(segment) | InterfaceNode::Section(segment) => {
+            segment.children.iter().any(|child| node_has_answers(child, lookup))
+        }
     }
 }
 

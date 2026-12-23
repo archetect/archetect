@@ -7,9 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::commands::{
-    BoolPromptInfo, EditorPromptInfo, IntPromptInfo, ListPromptInfo,
-    MultiSelectPromptInfo, PromptInfo, PromptInfoItemsRestrictions,
-    PromptInfoLengthRestrictions, PromptOption, ScriptMessage, SegmentRef,
+    BoolPromptInfo, EditorPromptInfo, IntPromptInfo, ListPromptInfo, MultiSelectPromptInfo, PromptInfo,
+    PromptInfoItemsRestrictions, PromptInfoLengthRestrictions, PromptOption, ScriptMessage, SegmentRef,
     SelectPromptInfo, TextPromptInfo,
 };
 
@@ -179,9 +178,9 @@ impl PromptEnvelope {
             prompt_type: PromptType::List,
             key: info.key().map(String::from),
             message: info.message().to_string(),
-            default: info.defaults().map(|d| serde_json::Value::Array(
-                d.iter().map(|s| serde_json::Value::String(s.clone())).collect()
-            )),
+            default: info
+                .defaults()
+                .map(|d| serde_json::Value::Array(d.iter().map(|s| serde_json::Value::String(s.clone())).collect())),
             options: None,
             help: info.help().map(String::from),
             placeholder: info.placeholder().map(String::from),
@@ -220,9 +219,9 @@ impl PromptEnvelope {
             prompt_type: PromptType::MultiSelect,
             key: info.key().map(String::from),
             message: info.message().to_string(),
-            default: info.defaults().map(|d| serde_json::Value::Array(
-                d.iter().map(|s| serde_json::Value::String(s.clone())).collect()
-            )),
+            default: info
+                .defaults()
+                .map(|d| serde_json::Value::Array(d.iter().map(|s| serde_json::Value::String(s.clone())).collect())),
             options: Some(EnvelopeOption::from_options(info.options())),
             help: info.help().map(String::from),
             placeholder: info.placeholder().map(String::from),
@@ -261,4 +260,3 @@ impl PromptEnvelope {
         }
     }
 }
-

@@ -1,4 +1,4 @@
-use crate::case::{CamelOptions, to_case_camel_like};
+use crate::case::{to_case_camel_like, CamelOptions};
 
 /// Determines if a `&str` is `directory/case`
 ///

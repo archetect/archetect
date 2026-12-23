@@ -8,9 +8,7 @@ use crate::test_utils::TestHarnessBuilder;
 #[test]
 #[named]
 fn test_lua_list_prompt() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_list_prompt();
     assert_eq!(prompt_info.message(), "Dependencies:");
@@ -29,9 +27,7 @@ fn test_lua_list_prompt() -> Result<(), ArchetectError> {
 #[test]
 #[named]
 fn test_lua_list_prompt_with_options() -> Result<(), ArchetectError> {
-    let harness = TestHarnessBuilder::new(file!())
-        .with_switch(function_name!())
-        .build()?;
+    let harness = TestHarnessBuilder::new(file!()).with_switch(function_name!()).build()?;
 
     let prompt_info = harness.expect_list_prompt();
     assert_eq!(prompt_info.message(), "Dependencies:");

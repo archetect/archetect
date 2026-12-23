@@ -4,12 +4,12 @@ use camino::{Utf8Path, Utf8PathBuf};
 
 use archetect_api::{ContextValue, ExistingFilePolicy};
 
-use crate::Archetect;
 use crate::archetype::archetype_directory::ArchetypeDirectory;
 use crate::archetype::archetype_manifest::ArchetypeManifest;
 use crate::archetype::render_context::RenderContext;
 use crate::errors::{ArchetectError, ArchetypeError};
 use crate::source::Source;
+use crate::Archetect;
 
 #[derive(Clone)]
 pub struct Archetype {
@@ -25,7 +25,10 @@ pub(crate) struct Inner {
 impl Archetype {
     pub fn new(archetect: Archetect, source: Source) -> Result<Archetype, ArchetypeError> {
         let directory = ArchetypeDirectory::new(source.path()?)?;
-        let inner = Arc::new(Inner { directory, source: Some(source) });
+        let inner = Arc::new(Inner {
+            directory,
+            source: Some(source),
+        });
         let archetype = Archetype { archetect, inner };
 
         Ok(archetype)
@@ -93,8 +96,12 @@ impl Archetype {
                          render legacy archetypes.",
                         script_path
                     );
-                    let _ = self.archetect.request(archetect_api::ScriptMessage::LogError(error_msg.clone()));
-                    let _ = self.archetect.request(archetect_api::ScriptMessage::CompleteError(error_msg));
+                    let _ = self
+                        .archetect
+                        .request(archetect_api::ScriptMessage::LogError(error_msg.clone()));
+                    let _ = self
+                        .archetect
+                        .request(archetect_api::ScriptMessage::CompleteError(error_msg));
                     return Err(ArchetypeError::ScriptAbortError);
                 }
 
@@ -109,28 +116,19 @@ impl Archetype {
                 // situation isn't an error.
                 if self.manifest().has_catalog() {
                     let raw_catalog = self.manifest().catalog().ok_or_else(|| {
-                        ArchetypeError::SourceError(
-                            crate::errors::SourceError::SourceNotFound(
-                                "No catalog entries found in manifest".to_string(),
-                            ),
-                        )
+                        ArchetypeError::SourceError(crate::errors::SourceError::SourceNotFound(
+                            "No catalog entries found in manifest".to_string(),
+                        ))
                     })?;
                     // Normalize relative source paths so they resolve against
                     // the catalog file's own directory, not the process CWD.
-                    let catalog = crate::catalog::dispatch::normalize_catalog_sources(
-                        self.root(),
-                        raw_catalog,
-                    );
-                    crate::catalog::dispatch::dispatch(
-                        self.archetect(),
-                        &catalog,
-                        action,
-                        render_context,
+                    let catalog = crate::catalog::dispatch::normalize_catalog_sources(self.root(), raw_catalog);
+                    crate::catalog::dispatch::dispatch(self.archetect(), &catalog, action, render_context).map_err(
+                        |e| match e {
+                            ArchetectError::ArchetypeError(ae) => ae,
+                            other => ArchetypeError::CatalogDispatchError(other.to_string()),
+                        },
                     )
-                    .map_err(|e| match e {
-                        ArchetectError::ArchetypeError(ae) => ae,
-                        other => ArchetypeError::CatalogDispatchError(other.to_string()),
-                    })
                 } else {
                     let msg = format!(
                         "{} has no script and no catalog —\n\
