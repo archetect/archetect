@@ -22,8 +22,22 @@ M.bin = prova.fixture("archetect-bin", Scope.Run, function(ctx)
 		-- instrumentation that is the whole reason it was named.
 		return instrumented
 	end
-	shell.run("cargo build -p archetect", { cwd = prova.root, timeout = "600s", check = true })
-	return prova.root .. "/target/debug/archetect"
+	-- The path comes from the build, never from a guess at its layout: a sweep
+	-- may point CARGO_TARGET_DIR (or a config's target-dir) anywhere, and a
+	-- binary looked for under `target/debug` is then missing for every suite.
+	local built = shell.run(
+		"cargo build -p archetect --bin archetect --message-format=json-render-diagnostics",
+		{ cwd = prova.root, timeout = "600s", check = true }
+	)
+	for line in built.stdout:gmatch("[^\n]+") do
+		if line:find('"executable"', 1, true) then
+			local msg = json.decode(line)
+			if msg.reason == "compiler-artifact" and msg.target and msg.target.name == "archetect" and msg.executable then
+				return msg.executable
+			end
+		end
+	end
+	error("cargo build -p archetect named no archetect executable in its output")
 end)
 
 return M
