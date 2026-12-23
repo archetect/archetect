@@ -44,6 +44,15 @@ proofs      = ["coverage"]
 switches    = ["coverage"]
 must_run    = ["cargo-llvm-cov", "cargo-nextest"]
 
+# The soak (standards prova-suite/soak-holds-coverage): the profile a soak against main runs after each landing, on
+# an idle slot, red to the steward. It holds the coverage ratchet, which no gate runs, so a coverage regression is
+# found on the day it lands.
+[profiles.soak]
+description = "the soak: layered coverage ratcheted against main, after each landing"
+proofs      = ["coverage"]
+switches    = ["coverage"]
+must_run    = ["cargo-llvm-cov", "cargo-nextest"]
+
 # The three tiers answer three DIFFERENT questions, which is why they are three profiles and
 # not one dial:
 #
