@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -7,7 +7,7 @@ use rmcp::model::AnnotateAble;
 use rmcp::{tool, tool_handler, tool_router, ServerHandler};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 
 use archetect_api::ClientMessage;
 use archetect_core::archetype::archetype::Archetype;
@@ -21,10 +21,16 @@ use crate::io_handle::McpScriptIoHandle;
 use crate::prompt_envelope::{CatalogBrowseResponse, CatalogEntryInfo, CatalogSearchResponse, ToolResponse};
 use crate::session::{drain_until_prompt_or_complete, json_to_client_message, DrainOutcome, SessionState};
 
+/// What a catalog ask answers from when building the index failed.
+static EMPTY_INDEX: LazyLock<CatalogIndex> = LazyLock::new(|| CatalogIndex::from_entries(Vec::new()));
+
 #[derive(Debug, Clone)]
 pub struct ArchetectMcpServer {
     archetect: Archetect,
-    catalog_index: CatalogIndex,
+    /// Built on the first ask that needs it, never before the server answers: indexing resolves
+    /// every catalog source, which with a cold cache clones each one, and a client waiting on
+    /// `initialize` (or a `describe` of a local path) must not wait on that.
+    catalog_index: Arc<OnceCell<CatalogIndex>>,
     session: Arc<Mutex<SessionState>>,
     // Read through the `#[tool_handler]` macro on the ServerHandler
     // impl — dead-code analysis can't see past the macro expansion.
@@ -34,22 +40,40 @@ pub struct ArchetectMcpServer {
 
 impl ArchetectMcpServer {
     pub fn new(archetect: Archetect) -> Self {
-        // Build a deep catalog index by recursively resolving all sources.
-        let catalog_index = match archetect.configuration().catalog() {
-            Some(catalog) => CatalogIndexer::new(archetect.clone()).build_index(catalog),
-            None => CatalogIndex::from_entries(Vec::new()),
-        };
-
         Self {
             archetect,
-            catalog_index,
+            catalog_index: Arc::new(OnceCell::new()),
             session: Arc::new(Mutex::new(SessionState::Idle)),
             tool_router: Self::tool_router(),
         }
     }
 
+    /// The deep catalog index, built once by recursively resolving all sources. The build blocks
+    /// on git, so it runs off the async workers; a build that panics is said and leaves an empty
+    /// index, and the next ask builds again.
+    async fn catalog_index(&self) -> &CatalogIndex {
+        let built = self
+            .catalog_index
+            .get_or_try_init(|| async {
+                let archetect = self.archetect.clone();
+                tokio::task::spawn_blocking(move || match archetect.configuration().catalog() {
+                    Some(catalog) => CatalogIndexer::new(archetect.clone()).build_index(catalog),
+                    None => CatalogIndex::from_entries(Vec::new()),
+                })
+                .await
+            })
+            .await;
+        match built {
+            Ok(index) => index,
+            Err(error) => {
+                tracing::warn!(%error, "building the catalog index failed; answering from an empty one");
+                &EMPTY_INDEX
+            }
+        }
+    }
+
     /// The learn renderer's environment facts, computed fresh per ask so the answer is true at
-    /// the moment of asking (the catalog INDEX is startup-frozen; these cheap facts need not be).
+    /// the moment of asking (the catalog INDEX is built once, on the first ask that needs it; these cheap facts are not kept).
     fn learn_env(&self) -> learn::RenderEnv {
         learn::RenderEnv::from_configuration(self.archetect.configuration(), self.archetect.layout().as_ref())
     }
@@ -416,7 +440,7 @@ impl ArchetectMcpServer {
     async fn describe(&self, Parameters(req): Parameters<DescribeRequest>) -> String {
         let source = match (&req.source, &req.path) {
             (Some(source), _) => source.clone(),
-            (None, Some(path)) => match self.catalog_index.get(path).and_then(|e| e.source.clone()) {
+            (None, Some(path)) => match self.catalog_index().await.get(path).and_then(|e| e.source.clone()) {
                 Some(source) => source,
                 None => {
                     return to_json(&ToolResponse::error(format!(
@@ -565,7 +589,8 @@ impl ArchetectMcpServer {
         if path.is_empty() {
             // Root entries
             let entries: Vec<CatalogEntryInfo> = self
-                .catalog_index
+                .catalog_index()
+                .await
                 .root()
                 .iter()
                 .filter(|entry| show_all || entry.show)
@@ -580,7 +605,7 @@ impl ArchetectMcpServer {
         // Check if path resolves to a specific entry. A directly-addressed
         // entry is always returned even when hidden (hidden entries stay
         // addressable by path) — only listings filter on `show`.
-        match self.catalog_index.get(path) {
+        match self.catalog_index().await.get(path) {
             Some(entry) => {
                 let is_renderable_leaf = entry.kind == archetect_core::catalog::catalog_index::IndexEntryKind::Leaf;
                 if is_renderable_leaf || entry.children.is_empty() {
@@ -618,7 +643,8 @@ impl ArchetectMcpServer {
     async fn catalog_search(&self, Parameters(req): Parameters<CatalogSearchRequest>) -> String {
         let show_all = req.all.unwrap_or(false);
         let results: Vec<CatalogEntryInfo> = self
-            .catalog_index
+            .catalog_index()
+            .await
             .search(&req.query)
             .into_iter()
             .filter(|entry| show_all || entry.show)
@@ -647,7 +673,7 @@ impl ArchetectMcpServer {
         // Resolve the catalog path via the catalog index. The index walks
         // sub-catalogs (unlike the manifest-only `resolve_path`), so nested
         // paths like `archetect/common/starters/archetype-starter` work.
-        let entry = match self.catalog_index.get(&req.path) {
+        let entry = match self.catalog_index().await.get(&req.path) {
             Some(e) => e,
             None => {
                 return to_json(&ToolResponse::error(format!("Catalog path '{}' not found", req.path)));
