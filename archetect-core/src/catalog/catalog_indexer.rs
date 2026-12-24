@@ -9,6 +9,7 @@
 //! to resolution failures (log and skip), no panics.
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 
 use linked_hash_map::LinkedHashMap;
 use log::{debug, warn};
@@ -27,6 +28,9 @@ pub struct CatalogIndexer {
     /// this up on first use rather than requiring callers to hand in a
     /// runtime or make the whole indexer async.
     remote_runtime: Option<tokio::runtime::Runtime>,
+    /// The source being resolved now, if any, for a caller that waits on the build with a bound
+    /// of its own and must say what holds it ([`CatalogIndexer::resolving_into`]).
+    resolving: Option<Arc<Mutex<Option<String>>>>,
 }
 
 impl CatalogIndexer {
@@ -35,6 +39,22 @@ impl CatalogIndexer {
             archetect,
             visited: HashSet::new(),
             remote_runtime: None,
+            resolving: None,
+        }
+    }
+
+    /// Keeps `slot` holding the source this build is resolving (a git clone or fetch for a remote
+    /// one), and `None` between sources: a caller whose wait passes its bound names what holds it.
+    pub fn resolving_into(mut self, slot: Arc<Mutex<Option<String>>>) -> Self {
+        self.resolving = Some(slot);
+        self
+    }
+
+    fn say_resolving(&self, source: Option<&str>) {
+        if let Some(slot) = &self.resolving {
+            // A poisoned slot still holds a string: the say is kept either way.
+            let mut held = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            *held = source.map(str::to_owned);
         }
     }
 
@@ -194,7 +214,10 @@ impl CatalogIndexer {
 
         debug!("Indexing '{}' from {}", name, source);
 
-        let resolved = match self.archetect.new_source(source) {
+        self.say_resolving(Some(source));
+        let resolved = self.archetect.new_source(source);
+        self.say_resolving(None);
+        let resolved = match resolved {
             Ok(s) => s,
             Err(err) => {
                 warn!("Failed to resolve '{}' ({}): {}", name, source, err);

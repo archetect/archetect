@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -7,7 +8,7 @@ use rmcp::model::AnnotateAble;
 use rmcp::{tool, tool_handler, tool_router, ServerHandler};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::{watch, Mutex, OnceCell};
 
 use archetect_api::ClientMessage;
 use archetect_core::archetype::archetype::Archetype;
@@ -24,6 +25,41 @@ use crate::session::{drain_until_prompt_or_complete, json_to_client_message, Dra
 /// What a catalog ask answers from when building the index failed.
 static EMPTY_INDEX: LazyLock<CatalogIndex> = LazyLock::new(|| CatalogIndex::from_entries(Vec::new()));
 
+/// How long a catalog ask waits on the index build, when `ARCHETECT_MCP_INDEX_WAIT_MS` doesn't say:
+/// inside a client's own call bound, so the ask is answered by name before its caller gives up.
+const INDEX_WAIT: Duration = Duration::from_secs(10);
+
+/// The bound a catalog ask waits on the index build: `ARCHETECT_MCP_INDEX_WAIT_MS` when it reads as
+/// a number of milliseconds, else [`INDEX_WAIT`].
+fn index_wait() -> Duration {
+    std::env::var("ARCHETECT_MCP_INDEX_WAIT_MS")
+        .ok()
+        .and_then(|ms| ms.trim().parse::<u64>().ok())
+        .map_or(INDEX_WAIT, Duration::from_millis)
+}
+
+/// A catalog ask's answer when the index isn't whole within its bound: what holds it, and that
+/// asking again joins the same build.
+fn index_unready(wait: Duration, resolving: Option<&str>) -> String {
+    let held = match resolving {
+        Some(source) => format!("it is resolving `{source}` (a git clone or fetch that hasn't answered)"),
+        None => "it is between sources".to_owned(),
+    };
+    format!(
+        "the catalog index isn't built within {}ms: {held}. The build goes on: ask again, and a later ask \
+         reads the index once it is whole. A `describe` or render by `source` needs no index.",
+        wait.as_millis()
+    )
+}
+
+/// An index build in flight: `done` turns true when it ends, and `resolving` names the source it
+/// is resolving now.
+#[derive(Debug, Clone)]
+struct Building {
+    done: watch::Receiver<bool>,
+    resolving: Arc<std::sync::Mutex<Option<String>>>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ArchetectMcpServer {
     archetect: Archetect,
@@ -31,6 +67,8 @@ pub struct ArchetectMcpServer {
     /// every catalog source, which with a cold cache clones each one, and a client waiting on
     /// `initialize` (or a `describe` of a local path) must not wait on that.
     catalog_index: Arc<OnceCell<CatalogIndex>>,
+    /// The build in flight, if one is: a later ask joins it rather than starting another.
+    building: Arc<Mutex<Option<Building>>>,
     session: Arc<Mutex<SessionState>>,
     // Read through the `#[tool_handler]` macro on the ServerHandler
     // impl — dead-code analysis can't see past the macro expansion.
@@ -43,33 +81,82 @@ impl ArchetectMcpServer {
         Self {
             archetect,
             catalog_index: Arc::new(OnceCell::new()),
+            building: Arc::new(Mutex::new(None)),
             session: Arc::new(Mutex::new(SessionState::Idle)),
             tool_router: Self::tool_router(),
         }
     }
 
     /// The deep catalog index, built once by recursively resolving all sources. The build blocks
-    /// on git, so it runs off the async workers; a build that panics is said and leaves an empty
-    /// index, and the next ask builds again.
-    async fn catalog_index(&self) -> &CatalogIndex {
-        let built = self
-            .catalog_index
-            .get_or_try_init(|| async {
-                let archetect = self.archetect.clone();
-                tokio::task::spawn_blocking(move || match archetect.configuration().catalog() {
-                    Some(catalog) => CatalogIndexer::new(archetect.clone()).build_index(catalog),
-                    None => CatalogIndex::from_entries(Vec::new()),
-                })
-                .await
-            })
-            .await;
-        match built {
-            Ok(index) => index,
-            Err(error) => {
-                tracing::warn!(%error, "building the catalog index failed; answering from an empty one");
-                &EMPTY_INDEX
+    /// on git, so it runs on a task of its own, off the async workers, and an ask waits on it for
+    /// [`index_wait`] at most: a source that never answers holds the build, never the ask. Past the
+    /// bound the ask is answered with a teaching naming the source the build is resolving, and the
+    /// build goes on, so a later ask joins it and reads the index once it is whole. A build that
+    /// panics is said and leaves an empty index, and the next ask builds again.
+    async fn catalog_index(&self) -> Result<&CatalogIndex, String> {
+        if let Some(index) = self.catalog_index.get() {
+            return Ok(index);
+        }
+        let (mut done, resolving) = {
+            let mut building = self.building.lock().await;
+            // A build sets the index before it clears itself, so one that ended since the read
+            // above is seen here, and never started twice.
+            if let Some(index) = self.catalog_index.get() {
+                return Ok(index);
+            }
+            let in_flight = building.get_or_insert_with(|| self.start_build());
+            (in_flight.done.clone(), in_flight.resolving.clone())
+        };
+        let wait = index_wait();
+        // The watch's borrow is let go at once: only whether the build ended within the bound is kept.
+        let ended = tokio::time::timeout(wait, done.wait_for(|finished| *finished))
+            .await
+            .map(drop);
+        match ended {
+            Ok(()) => match self.catalog_index.get() {
+                Some(index) => Ok(index),
+                // The build ended without an index: it panicked, and the next ask builds again.
+                None => Ok(&EMPTY_INDEX),
+            },
+            Err(_) => {
+                let held = resolving
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
+                Err(index_unready(wait, held.as_deref()))
             }
         }
+    }
+
+    /// Starts the build on a blocking task, which sets the index when it is whole and then says
+    /// it is done; a build that panics clears itself, so the next ask starts another.
+    fn start_build(&self) -> Building {
+        let (said, done) = watch::channel(false);
+        let resolving = Arc::new(std::sync::Mutex::new(None));
+        let archetect = self.archetect.clone();
+        let slot = resolving.clone();
+        let index = self.catalog_index.clone();
+        let building = self.building.clone();
+        tokio::spawn(async move {
+            let built = tokio::task::spawn_blocking(move || match archetect.configuration().catalog() {
+                Some(catalog) => CatalogIndexer::new(archetect.clone())
+                    .resolving_into(slot)
+                    .build_index(catalog),
+                None => CatalogIndex::from_entries(Vec::new()),
+            })
+            .await;
+            match built {
+                Ok(built) => {
+                    let _ = index.set(built);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "building the catalog index failed; answering from an empty one");
+                }
+            }
+            *building.lock().await = None;
+            let _ = said.send(true);
+        });
+        Building { done, resolving }
     }
 
     /// The learn renderer's environment facts, computed fresh per ask so the answer is true at
@@ -440,15 +527,21 @@ impl ArchetectMcpServer {
     async fn describe(&self, Parameters(req): Parameters<DescribeRequest>) -> String {
         let source = match (&req.source, &req.path) {
             (Some(source), _) => source.clone(),
-            (None, Some(path)) => match self.catalog_index().await.get(path).and_then(|e| e.source.clone()) {
-                Some(source) => source,
-                None => {
-                    return to_json(&ToolResponse::error(format!(
-                        "Catalog path '{}' not found or has no source",
-                        path
-                    )));
+            (None, Some(path)) => {
+                let index = match self.catalog_index().await {
+                    Ok(index) => index,
+                    Err(unready) => return to_json(&ToolResponse::error(unready)),
+                };
+                match index.get(path).and_then(|e| e.source.clone()) {
+                    Some(source) => source,
+                    None => {
+                        return to_json(&ToolResponse::error(format!(
+                            "Catalog path '{}' not found or has no source",
+                            path
+                        )));
+                    }
                 }
-            },
+            }
             (None, None) => {
                 return to_json(&ToolResponse::error(
                     "Provide `source` (git URL / local path) or `path` (catalog leaf)",
@@ -585,12 +678,14 @@ impl ArchetectMcpServer {
     async fn catalog_browse(&self, Parameters(req): Parameters<CatalogBrowseRequest>) -> String {
         let path = req.path.as_deref().unwrap_or("");
         let show_all = req.all.unwrap_or(false);
+        let index = match self.catalog_index().await {
+            Ok(index) => index,
+            Err(unready) => return to_json(&ToolResponse::error(unready)),
+        };
 
         if path.is_empty() {
             // Root entries
-            let entries: Vec<CatalogEntryInfo> = self
-                .catalog_index()
-                .await
+            let entries: Vec<CatalogEntryInfo> = index
                 .root()
                 .iter()
                 .filter(|entry| show_all || entry.show)
@@ -605,7 +700,7 @@ impl ArchetectMcpServer {
         // Check if path resolves to a specific entry. A directly-addressed
         // entry is always returned even when hidden (hidden entries stay
         // addressable by path) — only listings filter on `show`.
-        match self.catalog_index().await.get(path) {
+        match index.get(path) {
             Some(entry) => {
                 let is_renderable_leaf = entry.kind == archetect_core::catalog::catalog_index::IndexEntryKind::Leaf;
                 if is_renderable_leaf || entry.children.is_empty() {
@@ -642,9 +737,11 @@ impl ArchetectMcpServer {
     )]
     async fn catalog_search(&self, Parameters(req): Parameters<CatalogSearchRequest>) -> String {
         let show_all = req.all.unwrap_or(false);
-        let results: Vec<CatalogEntryInfo> = self
-            .catalog_index()
-            .await
+        let index = match self.catalog_index().await {
+            Ok(index) => index,
+            Err(unready) => return to_json(&ToolResponse::error(unready)),
+        };
+        let results: Vec<CatalogEntryInfo> = index
             .search(&req.query)
             .into_iter()
             .filter(|entry| show_all || entry.show)
@@ -662,6 +759,11 @@ impl ArchetectMcpServer {
         description = "Render an archetype by its catalog path (e.g. 'services/grpc'). Resolves the path in the catalog, applies any pre-configured answers and switches from the catalog entry, and starts a render session. Use 'respond' to answer prompts. Switches must be set up front in this call — they are not prompted for during the session. Discover them first: `describe` with the entry's path derives its interface from the script."
     )]
     async fn catalog_render(&self, Parameters(req): Parameters<CatalogRenderRequest>) -> String {
+        // The index is read before the session is taken, so a build in flight never holds it.
+        let index = match self.catalog_index().await {
+            Ok(index) => index,
+            Err(unready) => return to_json(&ToolResponse::error(unready)),
+        };
         let mut session = self.session.lock().await;
 
         if !session.is_idle() {
@@ -673,7 +775,7 @@ impl ArchetectMcpServer {
         // Resolve the catalog path via the catalog index. The index walks
         // sub-catalogs (unlike the manifest-only `resolve_path`), so nested
         // paths like `archetect/common/starters/archetype-starter` work.
-        let entry = match self.catalog_index().await.get(&req.path) {
+        let entry = match index.get(&req.path) {
             Some(e) => e,
             None => {
                 return to_json(&ToolResponse::error(format!("Catalog path '{}' not found", req.path)));
