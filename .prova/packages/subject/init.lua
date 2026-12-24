@@ -25,9 +25,13 @@ M.bin = prova.fixture("archetect-bin", Scope.Run, function(ctx)
 	-- The path comes from the build, never from a guess at its layout: a sweep
 	-- may point CARGO_TARGET_DIR (or a config's target-dir) anywhere, and a
 	-- binary looked for under `target/debug` is then missing for every suite.
+	-- Bounded by progress, not by a wall alone: a cold build on a loaded host
+	-- (the Studio at load 37) runs past 10 minutes while still compiling, so it
+	-- is cut only after 10 minutes with no output on either stream, inside a
+	-- 30 minute ceiling.
 	local built = shell.run(
 		"cargo build -p archetect --bin archetect --message-format=json-render-diagnostics",
-		{ cwd = prova.root, timeout = "600s", check = true }
+		{ cwd = prova.root, timeout = "1800s", idle_timeout = "600s", check = true }
 	)
 	for line in built.stdout:gmatch("[^\n]+") do
 		if line:find('"executable"', 1, true) then
