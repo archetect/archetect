@@ -73,6 +73,9 @@ pub struct ArchetectMcpServer {
     catalog_index: Arc<OnceCell<CatalogIndex>>,
     /// The build in flight, if one is: a later ask joins it rather than starting another.
     building: Arc<Mutex<Option<Building>>>,
+    /// How long a catalog ask waits on the build: read once, when the server starts, so one
+    /// server's bound never changes between asks.
+    index_wait: Duration,
     session: Arc<Mutex<SessionState>>,
     // Read through the `#[tool_handler]` macro on the ServerHandler
     // impl — dead-code analysis can't see past the macro expansion.
@@ -86,6 +89,7 @@ impl ArchetectMcpServer {
             archetect,
             catalog_index: Arc::new(OnceCell::new()),
             building: Arc::new(Mutex::new(None)),
+            index_wait: index_wait(),
             session: Arc::new(Mutex::new(SessionState::Idle)),
             tool_router: Self::tool_router(),
         }
@@ -93,7 +97,7 @@ impl ArchetectMcpServer {
 
     /// The deep catalog index, built once by recursively resolving all sources. The build blocks
     /// on git, so it runs on a task of its own, off the async workers, and an ask waits on it for
-    /// [`index_wait`] at most: a source that never answers holds the build, never the ask. Past the
+    /// its index wait at most: a source that never answers holds the build, never the ask. Past the
     /// bound the ask is answered with a teaching naming the source the build is resolving, and the
     /// build goes on, so a later ask joins it and reads the index once it is whole. A build that
     /// panics is said and leaves an empty index, and the next ask builds again.
@@ -111,7 +115,7 @@ impl ArchetectMcpServer {
             let in_flight = building.get_or_insert_with(|| self.start_build());
             (in_flight.done.clone(), in_flight.resolving.clone())
         };
-        let wait = index_wait();
+        let wait = self.index_wait;
         // The watch's borrow is let go at once: only whether the build ended within the bound is kept.
         let ended = tokio::time::timeout(wait, done.wait_for(|finished| *finished))
             .await
