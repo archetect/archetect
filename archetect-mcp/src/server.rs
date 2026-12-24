@@ -38,8 +38,10 @@ fn index_wait() -> Duration {
         .map_or(INDEX_WAIT, Duration::from_millis)
 }
 
-/// A catalog ask's answer when the index isn't whole within its bound: what holds it, and that
-/// asking again joins the same build.
+/// A catalog ask's answer when the index isn't whole within its bound: what holds it, that asking
+/// again joins the same build, and that the build ends: archetect-git-cache gives each source up at
+/// its own bound, and the index is kept whole once built, so a source given up in it stays out until
+/// the server restarts.
 fn index_unready(wait: Duration, resolving: Option<&str>) -> String {
     let held = match resolving {
         Some(source) => format!("it is resolving `{source}` (a git clone or fetch that hasn't answered)"),
@@ -47,7 +49,9 @@ fn index_unready(wait: Duration, resolving: Option<&str>) -> String {
     };
     format!(
         "the catalog index isn't built within {}ms: {held}. The build goes on: ask again, and a later ask \
-         reads the index once it is whole. A `describe` or render by `source` needs no index.",
+         reads the index once it is whole. git gives a source up at its own bound (the IO deadline \
+         ARCHETECT_GIT_TIMEOUT_MS, 30 s unless set, then a wall of four times it), and a source given up \
+         stays out of the index until the server restarts. A `describe` or render by `source` needs no index.",
         wait.as_millis()
     )
 }

@@ -92,5 +92,7 @@ prova.test("a catalog ask past its index bound is answered by name while the bui
 	end
 	t:expect(browsed ~= nil, "catalog_browse answered inside the bound"):equals(true)
 	t:expect(browsed or ""):contains("isn't built within 1500ms")
+	t:expect(browsed or "", "the build's own end is said"):contains("git gives a source up at its own bound")
+	t:expect(browsed or "", "and what a source given up costs"):contains("stays out of the index until the server restarts")
 	t:expect(browsed or ""):contains("ssh://git@127.0.0.1:9/never.git")
 end)
